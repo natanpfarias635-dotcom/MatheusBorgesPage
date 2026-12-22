@@ -42,10 +42,23 @@ if (!fs.existsSync(envPath) && fs.existsSync(envExamplePath)) {
   fs.copyFileSync(envExamplePath, envPath);
 }
 
-// 2. Garante dependencias basicas instaladas
+// 2. Garante dependencias principais instaladas (inclusive lucide-react, recharts, prisma, etc.)
 const nextBin = path.join(rootDir, "node_modules", "next", "dist", "bin", "next");
-if (!fs.existsSync(nextBin)) {
-  console.log("[Setup] Instalando dependencias do projeto (npm install)...");
+const requiredPackages = [
+  path.join("next", "dist", "bin", "next"),
+  path.join("lucide-react", "package.json"),
+  path.join("recharts", "package.json"),
+  path.join("bcryptjs", "package.json"),
+  path.join("jose", "package.json"),
+  path.join("zod", "package.json"),
+  path.join("resend", "package.json"),
+  path.join("@prisma", "client", "package.json"),
+];
+const missingPkg = requiredPackages.some(
+  (rel) => !fs.existsSync(path.join(rootDir, "node_modules", rel))
+);
+if (missingPkg) {
+  console.log("[Setup] Instalando/reparando dependencias do projeto (npm install)...");
   runNpm(["install", "--legacy-peer-deps"]);
 }
 
