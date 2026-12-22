@@ -1,0 +1,538 @@
+// Prisma Schema — Sistema de Consultoria Médica de Emagrecimento (Dr. Matheus Borges)
+// Compatível com SQLite em desenvolvimento local e PostgreSQL em produção
+// (para produção em PostgreSQL, altere provider para "postgresql" e ajuste DATABASE_URL).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  passwordHash    String
+  role            String    // ADMIN | DOCTOR | PATIENT
+  fullName        String
+  phone           String?
+  status          String    @default("ACTIVE") // ACTIVE | INACTIVE | SUSPENDED
+  emailVerifiedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  doctorProfile      DoctorProfile?
+  patientProfile     PatientProfile?
+  consents           UserConsent[]
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+  passwordResets     PasswordResetToken[]
+  customFoods        Food[]               @relation("CreatedFoods")
+  communityComments  CommunityComment[]
+  communityReactions CommunityReaction[]
+  reportsSubmitted   CommunityReport[]    @relation("ReportsSubmitted")
+  reportsReviewed    CommunityReport[]    @relation("ReportsReviewed")
+  assignedLinks      DoctorPatientLink[]  @relation("AssignedLinks")
+
+  @@index([role])
+  @@index([status])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  token     String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model UserConsent {
+  id          String   @id @default(cuid())
+  userId      String
+  consentType String   // TERMS_OF_USE | PRIVACY_POLICY | HEALTH_DATA_LGPD | COMMUNITY_RULES
+  version     String
+  acceptedAt  DateTime @default(now())
+  ipAddress   String?
+  userAgent   String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, consentType])
+}
+
+model DoctorProfile {
+  id                   String   @id @default(cuid())
+  userId               String   @unique
+  crm                  String
+  crmUf                String
+  specialty            String
+  bio                  String?
+  avatarUrl            String?
+  notificationEmail    String
+  notifyOnCheckinEmail Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  patientLinks   DoctorPatientLink[]
+  weeklyCheckins WeeklyCheckin[]
+  nutritionGoals NutritionGoal[]
+  dietPlans      DietPlan[]
+}
+
+model PatientProfile {
+  id                   String    @id @default(cuid())
+  userId               String    @unique
+  birthDate            DateTime?
+  sex                  String?   // F | M | OTHER
+  heightCm             Float?
+  initialWeightKg      Float?
+  targetWeightKg       Float?
+  protocolName         String    @default("Protocolo Mounjaro (Tirzepatida)")
+  currentDoseMg        Float?
+  protocolStartDate    DateTime?
+  checkinWeekday       Int       @default(0) // 0=Domingo .. 6=Sábado
+  communityDisplayName String
+  communityAvatarUrl   String?
+  communityIsMuted     Boolean   @default(false)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  doctorLinks        DoctorPatientLink[]
+  subscriptions      Subscription[]
+  weeklyCheckins     WeeklyCheckin[]
+  nutritionGoals     NutritionGoal[]
+  dietPlans          DietPlan[]
+  dailyNutritionLogs DailyNutritionLog[]
+  communityPosts     CommunityPost[]
+}
+
+model DoctorPatientLink {
+  id                String    @id @default(cuid())
+  doctorId          String
+  patientId         String
+  status            String    @default("ACTIVE") // ACTIVE | PAUSED | ENDED
+  assignedByAdminId String?
+  startedAt         DateTime  @default(now())
+  endedAt           DateTime?
+
+  doctor          DoctorProfile  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  patient         PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  assignedByAdmin User?          @relation("AssignedLinks", fields: [assignedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([doctorId, status])
+  @@index([patientId, status])
+}
+
+model Plan {
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  name            String
+  tagline         String
+  description     String
+  priceCents      Int
+  billingInterval String   // MONTHLY | QUARTERLY | SEMIANNUAL
+  featuresJson    String   // JSON string[]
+  badgeText       String?
+  isHighlighted   Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  displayOrder    Int      @default(0)
+  gatewayPlanId   String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                    String    @id @default(cuid())
+  patientId             String
+  planId                String
+  gatewayProvider       String    @default("ASAAS") // ASAAS | STRIPE | DEMO
+  gatewaySubscriptionId String?
+  status                String    @default("ACTIVE") // PENDING | ACTIVE | PAST_DUE | CANCELED
+  currentPeriodStart    DateTime  @default(now())
+  currentPeriodEnd      DateTime
+  canceledAt            DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  patient  PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  plan     Plan           @relation(fields: [planId], references: [id])
+  payments Payment[]
+
+  @@index([patientId, status])
+}
+
+model Payment {
+  id               String    @id @default(cuid())
+  subscriptionId   String
+  gatewayPaymentId String?
+  amountCents      Int
+  method           String    // PIX | CREDIT_CARD | BOLETO
+  status           String    @default("PAID") // PENDING | PAID | FAILED | REFUNDED
+  paidAt           DateTime?
+  invoiceUrl       String?
+  createdAt        DateTime  @default(now())
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId])
+}
+
+model WeeklyCheckin {
+  id                      String    @id @default(cuid())
+  patientId               String
+  doctorId                String?
+  weekKey                 String    // Ex: 2026-W52
+  weekStartDate           DateTime
+  weekEndDate             DateTime
+  submittedAt             DateTime  @default(now())
+  currentWeightKg         Float
+  weightDeltaKg           Float?
+  medicationDoseMg        Float?
+  lastInjectionDate       DateTime?
+  hungerControlScore      Int       // 1..5
+  dietAdherencePct        Int       // 0..100
+  dietDifficulties        String?
+  workoutDays             Int       // 0..7
+  workoutPerformanceScore Int       // 1..5
+  avgWaterMl              Int
+  bowelStatus             String    // NORMAL | CONSTIPATED | DIARRHEA | IRREGULAR
+  bowelNotes              String?
+  sideEffectsJson         String    // JSON Record<string, 0|1|2|3>
+  injectionSiteReaction   String    @default("NONE") // NONE | REDNESS | ITCHING | SWELLING | NODULE | PAIN
+  injectionSiteNotes      String?
+  weekRating              Int       // 0..10
+  patientQuestions        String?
+  clinicalAlertLevel      String    @default("NORMAL") // NORMAL | ATTENTION | HIGH
+  reviewedByDoctorAt      DateTime?
+  doctorInternalNotes     String?
+
+  patient     PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor      DoctorProfile? @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  emailOutbox EmailOutbox[]
+
+  @@unique([patientId, weekKey])
+  @@index([doctorId, submittedAt])
+  @@index([patientId, submittedAt])
+}
+
+model Notification {
+  id              String    @id @default(cuid())
+  recipientUserId String
+  type            String    // WEEKLY_CHECKIN_SUBMITTED | CLINICAL_ALERT | DIET_UPDATED | GOALS_UPDATED | COMMUNITY_REPORT
+  severity        String    @default("INFO") // INFO | WARNING | CRITICAL
+  title           String
+  body            String
+  actionUrl       String?
+  metadataJson    String?
+  readAt          DateTime?
+  createdAt       DateTime  @default(now())
+
+  recipient User @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+
+  @@index([recipientUserId, readAt])
+  @@index([recipientUserId, createdAt])
+}
+
+model EmailOutbox {
+  id                String    @id @default(cuid())
+  toEmail           String
+  templateName      String
+  subject           String
+  htmlBody          String
+  textBody          String
+  payloadJson       String?
+  status            String    @default("PENDING") // PENDING | SENT | SIMULATED | FAILED
+  attempts          Int       @default(0)
+  lastError         String?
+  providerMessageId String?
+  relatedCheckinId  String?
+  createdAt         DateTime  @default(now())
+  sentAt            DateTime?
+
+  relatedCheckin WeeklyCheckin? @relation(fields: [relatedCheckinId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([relatedCheckinId])
+}
+
+model Food {
+  id              String   @id @default(cuid())
+  name            String
+  searchName      String
+  brand           String?
+  category        String
+  source          String   @default("TACO") // TACO | TBCA | CLINIC_CUSTOM | PATIENT_CUSTOM
+  sourceCode      String?
+  createdByUserId String?
+  isGlobal        Boolean  @default(true)
+  kcalPer100g     Float
+  proteinGPer100g Float
+  carbsGPer100g   Float
+  fatGPer100g     Float
+  fiberGPer100g   Float    @default(0)
+  sodiumMgPer100g Float    @default(0)
+  baseUnit        String   @default("g") // g | ml
+  createdAt       DateTime @default(now())
+
+  createdBy     User?          @relation("CreatedFoods", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  portions      FoodPortion[]
+  dietPlanItems DietPlanItem[]
+  foodLogItems  FoodLogItem[]
+
+  @@index([searchName])
+  @@index([category])
+  @@index([isGlobal, createdByUserId])
+}
+
+model FoodPortion {
+  id              String  @id @default(cuid())
+  foodId          String
+  label           String  // Ex: "Colher de sopa cheia", "Unidade média", "Copo americano", "Gramas"
+  gramsEquivalent Float
+  isDefault       Boolean @default(false)
+
+  food          Food           @relation(fields: [foodId], references: [id], onDelete: Cascade)
+  dietPlanItems DietPlanItem[]
+  foodLogItems  FoodLogItem[]
+
+  @@index([foodId])
+}
+
+model NutritionGoal {
+  id            String    @id @default(cuid())
+  patientId     String
+  doctorId      String
+  dailyKcal     Int
+  proteinG      Int
+  carbsG        Int
+  fatG          Int
+  waterMl       Int
+  effectiveFrom DateTime  @default(now())
+  effectiveTo   DateTime?
+  notes         String?
+  createdAt     DateTime  @default(now())
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor  DoctorProfile  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, effectiveTo])
+}
+
+model DietPlan {
+  id           String    @id @default(cuid())
+  patientId    String
+  doctorId     String
+  title        String
+  version      Int       @default(1)
+  status       String    @default("ACTIVE") // DRAFT | ACTIVE | ARCHIVED
+  generalNotes String?
+  publishedAt  DateTime? @default(now())
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor  DoctorProfile  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  meals   DietPlanMeal[]
+
+  @@index([patientId, status])
+}
+
+model DietPlanMeal {
+  id            String  @id @default(cuid())
+  dietPlanId    String
+  mealType      String  // BREAKFAST | MORNING_SNACK | LUNCH | AFTERNOON_SNACK | DINNER | SUPPER
+  suggestedTime String  // Ex: "08:00"
+  title         String
+  instructions  String?
+  displayOrder  Int     @default(0)
+
+  dietPlan DietPlan       @relation(fields: [dietPlanId], references: [id], onDelete: Cascade)
+  items    DietPlanItem[]
+
+  @@index([dietPlanId, displayOrder])
+}
+
+model DietPlanItem {
+  id                   String  @id @default(cuid())
+  dietPlanMealId       String
+  foodId               String
+  portionId            String
+  quantity             Float
+  isSubstitutionOption Boolean @default(false)
+  substitutionGroup    String?
+  notes                String?
+
+  meal    DietPlanMeal @relation(fields: [dietPlanMealId], references: [id], onDelete: Cascade)
+  food    Food         @relation(fields: [foodId], references: [id])
+  portion FoodPortion  @relation(fields: [portionId], references: [id])
+
+  @@index([dietPlanMealId])
+}
+
+model DailyNutritionLog {
+  id                  String   @id @default(cuid())
+  patientId           String
+  logDate             String   // YYYY-MM-DD
+  goalKcalSnapshot    Int
+  goalProteinSnapshot Int
+  goalCarbsSnapshot   Int
+  goalFatSnapshot     Int
+  goalWaterSnapshot   Int
+  totalKcal           Float    @default(0)
+  totalProteinG       Float    @default(0)
+  totalCarbsG         Float    @default(0)
+  totalFatG           Float    @default(0)
+  totalWaterMl        Int      @default(0)
+  notes               String?
+  updatedAt           DateTime @updatedAt
+
+  patient   PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  meals     FoodLogMeal[]
+  waterLogs WaterLog[]
+
+  @@unique([patientId, logDate])
+  @@index([patientId, logDate])
+}
+
+model FoodLogMeal {
+  id            String  @id @default(cuid())
+  dailyLogId    String
+  mealType      String  // BREAKFAST | LUNCH | AFTERNOON_SNACK | DINNER | SNACK_EXTRA | SUPPLEMENTS
+  loggedTime    String? // Ex: "08:15"
+  status        String  @default("CONSUMED") // CONSUMED | SKIPPED
+  skippedReason String?
+  displayOrder  Int     @default(0)
+
+  dailyLog DailyNutritionLog @relation(fields: [dailyLogId], references: [id], onDelete: Cascade)
+  items    FoodLogItem[]
+
+  @@unique([dailyLogId, mealType])
+  @@index([dailyLogId])
+}
+
+model FoodLogItem {
+  id                   String   @id @default(cuid())
+  foodLogMealId        String
+  foodId               String?
+  portionId            String?
+  foodNameSnapshot     String
+  portionLabelSnapshot String
+  quantity             Float
+  totalGrams           Float
+  kcal                 Float
+  proteinG             Float
+  carbsG               Float
+  fatG                 Float
+  createdAt            DateTime @default(now())
+
+  meal    FoodLogMeal  @relation(fields: [foodLogMealId], references: [id], onDelete: Cascade)
+  food    Food?        @relation(fields: [foodId], references: [id], onDelete: SetNull)
+  portion FoodPortion? @relation(fields: [portionId], references: [id], onDelete: SetNull)
+
+  @@index([foodLogMealId])
+}
+
+model WaterLog {
+  id         String   @id @default(cuid())
+  dailyLogId String
+  amountMl   Int
+  loggedAt   DateTime @default(now())
+
+  dailyLog DailyNutritionLog @relation(fields: [dailyLogId], references: [id], onDelete: Cascade)
+
+  @@index([dailyLogId])
+}
+
+model CommunityPost {
+  id              String   @id @default(cuid())
+  authorPatientId String
+  content         String
+  imageUrl        String?
+  category        String   @default("CONQUISTA") // CONQUISTA | TREINO | RECEITA | MOTIVACAO
+  status          String   @default("PUBLISHED") // PUBLISHED | HIDDEN_BY_MOD | DELETED
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  author    PatientProfile      @relation(fields: [authorPatientId], references: [id], onDelete: Cascade)
+  comments  CommunityComment[]
+  reactions CommunityReaction[]
+  reports   CommunityReport[]
+
+  @@index([status, createdAt])
+}
+
+model CommunityComment {
+  id           String   @id @default(cuid())
+  postId       String
+  authorUserId String
+  content      String
+  status       String   @default("PUBLISHED") // PUBLISHED | HIDDEN_BY_MOD | DELETED
+  createdAt    DateTime @default(now())
+
+  post    CommunityPost     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author  User              @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+  reports CommunityReport[]
+
+  @@index([postId, createdAt])
+}
+
+model CommunityReaction {
+  id           String   @id @default(cuid())
+  postId       String
+  userId       String
+  reactionType String   // CLAP | FIRE | HEART | STRONG
+  createdAt    DateTime @default(now())
+
+  post CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, userId, reactionType])
+  @@index([postId])
+}
+
+model CommunityReport {
+  id               String    @id @default(cuid())
+  targetType       String    // POST | COMMENT
+  postId           String?
+  commentId        String?
+  reporterUserId   String
+  reason           String
+  status           String    @default("OPEN") // OPEN | REVIEWED_KEPT | REVIEWED_REMOVED
+  reviewedByUserId String?
+  reviewedAt       DateTime?
+  createdAt        DateTime  @default(now())
+
+  post       CommunityPost?    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  comment    CommunityComment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  reporter   User              @relation("ReportsSubmitted", fields: [reporterUserId], references: [id], onDelete: Cascade)
+  reviewedBy User?             @relation("ReportsReviewed", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  actorUserId  String?
+  action       String
+  resourceType String
+  resourceId   String?
+  metadataJson String?
+  ipAddress    String?
+  createdAt    DateTime @default(now())
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId, createdAt])
+  @@index([resourceType, resourceId])
+}
