@@ -42,11 +42,19 @@ if (!fs.existsSync(envPath) && fs.existsSync(envExamplePath)) {
   fs.copyFileSync(envExamplePath, envPath);
 }
 
-// 2. Garante dependencias principais instaladas (inclusive lucide-react, recharts, prisma, etc.)
+// 2. Garante dependencias principais instaladas (inclusive dist/esm do lucide-react no Windows)
 const nextBin = path.join(rootDir, "node_modules", "next", "dist", "bin", "next");
+const lucideEsm = path.join(rootDir, "node_modules", "lucide-react", "dist", "esm", "lucide-react.mjs");
+const lucideDir = path.join(rootDir, "node_modules", "lucide-react");
+
+if (fs.existsSync(lucideDir) && !fs.existsSync(lucideEsm)) {
+  console.log("[Setup] Reparando instalacao incompleta do lucide-react...");
+  fs.rmSync(lucideDir, { recursive: true, force: true });
+}
+
 const requiredPackages = [
   path.join("next", "dist", "bin", "next"),
-  path.join("lucide-react", "package.json"),
+  path.join("lucide-react", "dist", "esm", "lucide-react.mjs"),
   path.join("recharts", "package.json"),
   path.join("bcryptjs", "package.json"),
   path.join("jose", "package.json"),
