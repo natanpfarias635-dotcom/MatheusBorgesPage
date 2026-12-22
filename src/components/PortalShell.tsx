@@ -11,6 +11,7 @@ import {
   Database,
   LogOut,
   Menu,
+  Settings,
   Shield,
   Users,
   User,
@@ -88,6 +89,11 @@ export function PortalShell({
             href: "/medico/alimentos",
             label: "Banco TACO / Alimentos",
             icon: <Database size={18} />,
+          },
+          {
+            href: "/medico/configuracoes",
+            label: "Configurações & E-mail",
+            icon: <Settings size={18} />,
           },
         ]
       : [

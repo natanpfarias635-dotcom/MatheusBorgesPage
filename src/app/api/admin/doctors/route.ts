@@ -6,13 +6,19 @@ import { handleApiError, HttpError, requireRole } from "@/lib/rbac";
 import { recordAuditLog } from "@/lib/audit";
 
 const createDoctorSchema = z.object({
-  fullName: z.string().min(3),
-  email: z.string().email(),
-  password: z.string().min(8),
-  crm: z.string().min(3),
-  crmUf: z.string().length(2),
-  specialty: z.string().min(3),
-  notificationEmail: z.string().email().optional(),
+  fullName: z.string().min(3, "Informe o nome completo do médico."),
+  email: z.string().email("Informe um e-mail de acesso válido."),
+  password: z.string().min(8, "A senha deve ter no mínimo 8 caracteres."),
+  crm: z.string().min(3, "Informe o número do CRM."),
+  crmUf: z.string().length(2, "Informe a UF do CRM com 2 letras."),
+  specialty: z.string().min(3, "Informe a especialidade."),
+  notificationEmail: z
+    .string()
+    .trim()
+    .email("Informe um e-mail válido para recebimento dos questionários.")
+    .optional()
+    .or(z.literal("")),
+  notifyOnCheckinEmail: z.boolean().default(true),
 });
 
 export async function POST(request: Request) {
@@ -26,6 +32,10 @@ export async function POST(request: Request) {
     if (exists) {
       throw new HttpError(409, "Já existe um usuário com este e-mail.");
     }
+
+    const notificationEmail = (data.notificationEmail?.trim() || email)
+      .toLowerCase()
+      .trim();
 
     const passwordHash = await hashPassword(data.password);
     const created = await prisma.user.create({
@@ -41,9 +51,8 @@ export async function POST(request: Request) {
             crm: data.crm.trim(),
             crmUf: data.crmUf.toUpperCase(),
             specialty: data.specialty.trim(),
-            notificationEmail: (data.notificationEmail || email)
-              .toLowerCase()
-              .trim(),
+            notificationEmail,
+            notifyOnCheckinEmail: data.notifyOnCheckinEmail,
           },
         },
       },

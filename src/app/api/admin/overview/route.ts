@@ -82,6 +82,7 @@ export async function GET() {
         crm: `${d.crm}-${d.crmUf}`,
         specialty: d.specialty,
         notificationEmail: d.notificationEmail,
+        notifyOnCheckinEmail: d.notifyOnCheckinEmail,
         activePatientsCount: d._count.patientLinks,
       })),
       patients: patients.map((p) => ({

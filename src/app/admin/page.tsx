@@ -5,9 +5,12 @@ import {
   CreditCard,
   Flag,
   Link2,
+  Mail,
   Plus,
+  Save,
   Shield,
   Stethoscope,
+  X,
 } from "lucide-react";
 import { formatCurrencyBRL, formatDateTimeBR } from "@/lib/week";
 
@@ -18,6 +21,8 @@ interface AdminOverview {
     email: string;
     crm: string;
     specialty: string;
+    notificationEmail: string;
+    notifyOnCheckinEmail: boolean;
     activePatientsCount: number;
   }[];
   patients: {
@@ -77,10 +82,17 @@ export default function AdminDashboardPage() {
   // Novo médico
   const [docName, setDocName] = useState("");
   const [docEmail, setDocEmail] = useState("");
+  const [docNotificationEmail, setDocNotificationEmail] = useState("");
+  const [docNotifyOnCheckin, setDocNotifyOnCheckin] = useState(true);
   const [docPassword, setDocPassword] = useState("Medico@123");
   const [docCrm, setDocCrm] = useState("");
   const [docUf, setDocUf] = useState("SP");
   const [docSpec, setDocSpec] = useState("Medicina do Emagrecimento");
+
+  // Edição rápida de e-mail de recebimento do médico
+  const [editingDoctorId, setEditingDoctorId] = useState<string | null>(null);
+  const [editNotifEmail, setEditNotifEmail] = useState("");
+  const [editNotifyEnabled, setEditNotifyEnabled] = useState(true);
 
   async function load() {
     const res = await fetch("/api/admin/overview");
@@ -114,6 +126,8 @@ export default function AdminDashboardPage() {
       body: JSON.stringify({
         fullName: docName,
         email: docEmail,
+        notificationEmail: docNotificationEmail.trim() || docEmail,
+        notifyOnCheckinEmail: docNotifyOnCheckin,
         password: docPassword,
         crm: docCrm,
         crmUf: docUf,
@@ -124,11 +138,32 @@ export default function AdminDashboardPage() {
     if (res.ok) {
       setDocName("");
       setDocEmail("");
+      setDocNotificationEmail("");
+      setDocNotifyOnCheckin(true);
       setDocCrm("");
-      setFeedback("Médico consultor cadastrado com sucesso!");
+      setFeedback("Médico consultor cadastrado com e-mail de recebimento configurado!");
       await load();
     } else {
       setFeedback(json.error || "Erro ao cadastrar médico.");
+    }
+  }
+
+  async function handleSaveDoctorEmail(doctorId: string) {
+    const res = await fetch(`/api/admin/doctors/${doctorId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        notificationEmail: editNotifEmail,
+        notifyOnCheckinEmail: editNotifyEnabled,
+      }),
+    });
+    const json = await res.json();
+    if (res.ok) {
+      setEditingDoctorId(null);
+      setFeedback(json.message || "E-mail do médico atualizado.");
+      await load();
+    } else {
+      setFeedback(json.error || "Não foi possível atualizar o e-mail.");
     }
   }
 
@@ -289,57 +324,222 @@ export default function AdminDashboardPage() {
                   <th>Médico</th>
                   <th>CRM</th>
                   <th>Especialidade</th>
-                  <th>Pacientes Ativos</th>
+                  <th>E-mail p/ Questionários</th>
+                  <th>Pacientes</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
-                {data.doctors.map((d) => (
-                  <tr key={d.id}>
-                    <td>
-                      <strong>{d.fullName}</strong>
-                      <div className="hint">{d.email}</div>
-                    </td>
-                    <td className="mono">{d.crm}</td>
-                    <td>{d.specialty}</td>
-                    <td className="mono">{d.activePatientsCount}</td>
-                  </tr>
-                ))}
+                {data.doctors.map((d) => {
+                  const isEditing = editingDoctorId === d.id;
+                  return (
+                    <tr key={d.id}>
+                      <td>
+                        <strong>{d.fullName}</strong>
+                        <div className="hint">Login: {d.email}</div>
+                      </td>
+                      <td className="mono">{d.crm}</td>
+                      <td>{d.specialty}</td>
+                      <td>
+                        {isEditing ? (
+                          <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 230 }}>
+                            <input
+                              type="email"
+                              className="input"
+                              style={{ padding: "6px 10px", fontSize: 13 }}
+                              value={editNotifEmail}
+                              onChange={(e) => setEditNotifEmail(e.target.value)}
+                              placeholder="email@clinica.com.br"
+                            />
+                            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+                              <input
+                                type="checkbox"
+                                checked={editNotifyEnabled}
+                                onChange={(e) => setEditNotifyEnabled(e.target.checked)}
+                              />
+                              Disparo automático ativo
+                            </label>
+                          </div>
+                        ) : (
+                          <div>
+                            <div className="mono" style={{ fontSize: 12 }}>
+                              {d.notificationEmail}
+                            </div>
+                            <span
+                              className={`badge ${
+                                d.notifyOnCheckinEmail ? "badge-success" : "badge-neutral"
+                              }`}
+                              style={{ fontSize: 10, marginTop: 4 }}
+                            >
+                              {d.notifyOnCheckinEmail ? "Disparo ativo" : "Disparo pausado"}
+                            </span>
+                          </div>
+                        )}
+                      </td>
+                      <td className="mono">{d.activePatientsCount}</td>
+                      <td style={{ textAlign: "right" }}>
+                        {isEditing ? (
+                          <div style={{ display: "inline-flex", gap: 6 }}>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() => handleSaveDoctorEmail(d.id)}
+                            >
+                              <Save size={14} /> Salvar
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => setEditingDoctorId(null)}
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => {
+                              setEditingDoctorId(d.id);
+                              setEditNotifEmail(d.notificationEmail);
+                              setEditNotifyEnabled(d.notifyOnCheckinEmail);
+                            }}
+                          >
+                            <Mail size={14} /> Editar e-mail
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
 
           <form onSubmit={handleCreateDoctor} className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <h2 className="card-title">Cadastrar Novo Médico Consultor</h2>
+            <div>
+              <h2 className="card-title">Cadastrar Novo Médico Consultor</h2>
+              <p className="card-subtitle">
+                Configure os dados de acesso e o e-mail individual que receberá os questionários
+                semanais dos pacientes vinculados a este médico.
+              </p>
+            </div>
             <div className="grid-3">
               <div className="field">
-                <label className="label">Nome completo</label>
-                <input className="input" required value={docName} onChange={(e) => setDocName(e.target.value)} placeholder="Dr(a). Nome Sobrenome" />
+                <label className="label" htmlFor="admin-doc-name">Nome completo *</label>
+                <input
+                  id="admin-doc-name"
+                  className="input"
+                  required
+                  value={docName}
+                  onChange={(e) => setDocName(e.target.value)}
+                  placeholder="Dr(a). Nome Sobrenome"
+                />
               </div>
               <div className="field">
-                <label className="label">E-mail</label>
-                <input type="email" className="input" required value={docEmail} onChange={(e) => setDocEmail(e.target.value)} />
+                <label className="label" htmlFor="admin-doc-email">E-mail de acesso (login) *</label>
+                <input
+                  id="admin-doc-email"
+                  type="email"
+                  className="input"
+                  required
+                  value={docEmail}
+                  onChange={(e) => setDocEmail(e.target.value)}
+                  placeholder="medico@clinica.com.br"
+                />
               </div>
               <div className="field">
-                <label className="label">Senha inicial</label>
-                <input type="password" className="input" required minLength={8} value={docPassword} onChange={(e) => setDocPassword(e.target.value)} />
+                <label className="label" htmlFor="admin-doc-password">Senha inicial *</label>
+                <input
+                  id="admin-doc-password"
+                  type="password"
+                  className="input"
+                  required
+                  minLength={8}
+                  value={docPassword}
+                  onChange={(e) => setDocPassword(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="grid-2">
+              <div className="field">
+                <label className="label" htmlFor="admin-doc-notif-email">
+                  E-mail para receber questionários semanais
+                </label>
+                <input
+                  id="admin-doc-notif-email"
+                  type="email"
+                  className="input"
+                  value={docNotificationEmail}
+                  onChange={(e) => setDocNotificationEmail(e.target.value)}
+                  placeholder="Se vazio, usará o mesmo e-mail de acesso"
+                />
+                <span className="hint">
+                  Todos os pacientes vinculados a este médico dispararão o check-in semanal para este endereço.
+                </span>
+              </div>
+              <div className="field" style={{ justifyContent: "center" }}>
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                    padding: "12px 14px",
+                    background: "var(--bg-subtle)",
+                    borderRadius: "var(--radius-sm)",
+                    fontSize: 13,
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    id="admin-doc-notify-toggle"
+                    type="checkbox"
+                    checked={docNotifyOnCheckin}
+                    onChange={(e) => setDocNotifyOnCheckin(e.target.checked)}
+                  />
+                  <span>
+                    <strong>Receber e-mail automático</strong> a cada questionário semanal enviado
+                    pelos pacientes vinculados
+                  </span>
+                </label>
               </div>
             </div>
             <div className="grid-3">
               <div className="field">
-                <label className="label">CRM</label>
-                <input className="input" required value={docCrm} onChange={(e) => setDocCrm(e.target.value)} placeholder="123456" />
+                <label className="label" htmlFor="admin-doc-crm">CRM *</label>
+                <input
+                  id="admin-doc-crm"
+                  className="input"
+                  required
+                  value={docCrm}
+                  onChange={(e) => setDocCrm(e.target.value)}
+                  placeholder="123456"
+                />
               </div>
               <div className="field">
-                <label className="label">UF</label>
-                <input className="input" required maxLength={2} value={docUf} onChange={(e) => setDocUf(e.target.value)} />
+                <label className="label" htmlFor="admin-doc-uf">UF *</label>
+                <input
+                  id="admin-doc-uf"
+                  className="input"
+                  required
+                  maxLength={2}
+                  value={docUf}
+                  onChange={(e) => setDocUf(e.target.value)}
+                />
               </div>
               <div className="field">
-                <label className="label">Especialidade</label>
-                <input className="input" required value={docSpec} onChange={(e) => setDocSpec(e.target.value)} />
+                <label className="label" htmlFor="admin-doc-spec">Especialidade *</label>
+                <input
+                  id="admin-doc-spec"
+                  className="input"
+                  required
+                  value={docSpec}
+                  onChange={(e) => setDocSpec(e.target.value)}
+                />
               </div>
             </div>
             <div>
-              <button type="submit" className="btn btn-primary btn-sm">
+              <button type="submit" id="admin-doc-submit-btn" className="btn btn-primary btn-sm">
                 <Plus size={15} /> Cadastrar médico
               </button>
             </div>

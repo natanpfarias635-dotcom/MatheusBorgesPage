@@ -82,13 +82,18 @@ export default function DoctorNotificationsPage() {
             Alertas automáticos de questionários semanais e registro de e-mails enviados
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          onClick={() => markRead()}
-        >
-          <CheckCheck size={16} /> Marcar todas como lidas
-        </button>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Link href="/medico/configuracoes" className="btn btn-soft btn-sm">
+            <Mail size={15} /> Configurar meu e-mail
+          </Link>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => markRead()}
+          >
+            <CheckCheck size={16} /> Marcar todas como lidas
+          </button>
+        </div>
       </div>
 
       <div className="tabs">
