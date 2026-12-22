@@ -1,0 +1,134 @@
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDir = path.resolve(__dirname, "..");
+
+const shouldAutoOpen = process.argv.includes("--open");
+
+function runNodeScript(relativeScriptPath, args = []) {
+  const fullScript = path.join(rootDir, relativeScriptPath);
+  const res = spawnSync(process.execPath, [fullScript, ...args], {
+    cwd: rootDir,
+    stdio: "inherit",
+    env: process.env,
+  });
+  if (res.status !== 0) {
+    process.exit(res.status ?? 1);
+  }
+}
+
+function runNpm(args) {
+  const isWin = process.platform === "win32";
+  const res = spawnSync(isWin ? "npm.cmd" : "npm", args, {
+    cwd: rootDir,
+    stdio: "inherit",
+    shell: isWin,
+    env: process.env,
+  });
+  if (res.status !== 0) {
+    process.exit(res.status ?? 1);
+  }
+}
+
+// 1. Garante que .env exista
+const envPath = path.join(rootDir, ".env");
+const envExamplePath = path.join(rootDir, ".env.example");
+if (!fs.existsSync(envPath) && fs.existsSync(envExamplePath)) {
+  console.log("[Setup] Criando arquivo .env a partir de .env.example...");
+  fs.copyFileSync(envExamplePath, envPath);
+}
+
+// 2. Garante dependencias basicas instaladas
+const nextBin = path.join(rootDir, "node_modules", "next", "dist", "bin", "next");
+if (!fs.existsSync(nextBin)) {
+  console.log("[Setup] Instalando dependencias do projeto (npm install)...");
+  runNpm(["install", "--legacy-peer-deps"]);
+}
+
+// 3. Garante compilador SWC WebAssembly (evita erro de DLL nativa no Windows)
+const wasmDir = path.join(rootDir, "node_modules", "@next", "swc-wasm-nodejs");
+const wasmEntry = path.join(wasmDir, "wasm.js");
+if (!fs.existsSync(wasmEntry)) {
+  console.log("[Setup] Instalando compilador WebAssembly @next/swc-wasm-nodejs...");
+  runNpm(["install", "@next/swc-wasm-nodejs@16.5.3", "--no-save", "--legacy-peer-deps"]);
+}
+
+// 4. Garante Prisma Client e banco SQLite inicial populado
+const prismaClientIndex = path.join(
+  rootDir,
+  "node_modules",
+  ".prisma",
+  "client",
+  "index.js"
+);
+const devDbPath = path.join(rootDir, "prisma", "dev.db");
+
+if (!fs.existsSync(prismaClientIndex)) {
+  console.log("[Setup] Gerando Prisma Client...");
+  runNodeScript(path.join("node_modules", "prisma", "build", "index.js"), ["generate"]);
+}
+
+if (!fs.existsSync(devDbPath)) {
+  console.log("[Setup] Criando e populando banco de dados local (tabela TACO/TBCA + contas de teste)...");
+  runNodeScript(path.join("node_modules", "prisma", "build", "index.js"), ["db", "push"]);
+  runNodeScript(path.join("node_modules", "tsx", "dist", "cli.mjs"), ["prisma/seed.ts"]);
+}
+
+// 5. Inicia servidor Next.js usando WASM + Webpack
+console.log("");
+console.log("===============================================================");
+console.log("  Dr. Matheus Borges — Consultoria Medica de Emagrecimento");
+console.log("  Iniciando servidor local (mantenha esta janela aberta)");
+console.log("===============================================================");
+console.log("");
+
+const child = spawn(process.execPath, [nextBin, "dev", "--webpack"], {
+  cwd: rootDir,
+  stdio: ["inherit", "pipe", "pipe"],
+  env: {
+    ...process.env,
+    NEXT_TEST_WASM: "1",
+    NEXT_TEST_WASM_DIR: wasmDir,
+  },
+});
+
+let browserOpened = false;
+let detectedUrl = "http://localhost:3000";
+
+function openUrlInBrowser(url) {
+  if (process.platform === "win32") {
+    spawn("cmd", ["/c", "start", "", url], { detached: true, stdio: "ignore" }).unref();
+  } else if (process.platform === "darwin") {
+    spawn("open", [url], { detached: true, stdio: "ignore" }).unref();
+  } else {
+    spawn("xdg-open", [url], { detached: true, stdio: "ignore" }).unref();
+  }
+}
+
+child.stdout.on("data", (chunk) => {
+  const text = chunk.toString();
+  process.stdout.write(text);
+
+  const clean = text.replace(/\x1b\[[0-9;]*m/g, "");
+  const localMatch = clean.match(/Local:\s+(https?:\/\/[^\s]+)/i);
+  if (localMatch && localMatch[1]) {
+    detectedUrl = localMatch[1];
+  }
+
+  if (shouldAutoOpen && !browserOpened && clean.includes("Ready")) {
+    browserOpened = true;
+    setTimeout(() => openUrlInBrowser(detectedUrl), 1200);
+  }
+});
+
+child.stderr.on("data", (chunk) => {
+  process.stderr.write(chunk.toString());
+});
+
+child.on("exit", (code) => {
+  process.exit(code ?? 0);
+});
