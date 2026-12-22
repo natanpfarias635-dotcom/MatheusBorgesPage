@@ -146,13 +146,30 @@ export async function GET(
       activeGoal: goals.find((g) => g.effectiveTo === null) ?? goals[0] ?? null,
       goalHistory: goals,
       activeDiet: formattedDiet,
-      checkins: checkins.map((c) => ({
-        ...c,
-        sideEffects: JSON.parse(c.sideEffectsJson || "{}") as Record<
-          string,
-          number
-        >,
-      })),
+      checkins: checkins.map((c) => {
+        let bowelOptions: string[] = [];
+        if (c.bowelOptionsJson) {
+          try {
+            bowelOptions = JSON.parse(c.bowelOptionsJson);
+          } catch {
+            bowelOptions = [];
+          }
+        } else {
+          if (c.bowelStatus === "NORMAL") bowelOptions = ["Normal"];
+          else if (c.bowelStatus === "DIARRHEA") bowelOptions = ["Diarreia"];
+          else bowelOptions = ["Ressecadas"];
+        }
+        return {
+          ...c,
+          bowelOptions,
+          sideEffects: JSON.parse(c.sideEffectsJson || "{}") as Record<
+            string,
+            string | number
+          >,
+          injectionSiteHadReaction:
+            c.injectionSiteHadReaction || c.injectionSiteReaction !== "NONE",
+        };
+      }),
       nutritionHistory: recentLogs.reverse(),
       selectedDayLog,
       selectedDate: logDate,

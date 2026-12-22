@@ -7,56 +7,195 @@ import {
   HttpError,
   requireRole,
 } from "@/lib/rbac";
-import { getWeekInfo } from "@/lib/week";
+import { formatDateBR, getWeekInfo } from "@/lib/week";
 import { queueAndDispatchCheckinEmail } from "@/lib/email";
 import { recordAuditLog } from "@/lib/audit";
+import { DIETA_OPTIONS, FOME_OPTIONS } from "@/lib/constants";
 
 const checkinSchema = z.object({
-  currentWeightKg: z.coerce.number().min(30, "Informe um peso válido.").max(350),
+  currentWeightKg: z.coerce
+    .number()
+    .min(20, "Informe um peso válido em kg.")
+    .max(400),
   medicationDoseMg: z.coerce.number().min(0).max(20).optional().nullable(),
   lastInjectionDate: z.string().optional().nullable(),
-  hungerControlScore: z.coerce.number().int().min(1).max(5),
-  dietAdherencePct: z.coerce.number().int().min(0).max(100),
+  hungerControlLabel: z.string().min(2, "Informe como foi sua fome durante a semana."),
+  dietFollowLabel: z.string().min(2, "Informe se conseguiu seguir o planejamento alimentar."),
   dietDifficulties: z.string().max(1000).optional().nullable(),
   workoutDays: z.coerce.number().int().min(0).max(7),
-  workoutPerformanceScore: z.coerce.number().int().min(1).max(5),
-  avgWaterMl: z.coerce.number().int().min(0).max(8000),
-  bowelStatus: z.enum(["NORMAL", "CONSTIPATED", "DIARRHEA", "IRREGULAR"]),
-  bowelNotes: z.string().max(600).optional().nullable(),
-  sideEffects: z.record(z.string(), z.coerce.number().int().min(0).max(3)),
-  injectionSiteReaction: z.enum([
-    "NONE",
-    "REDNESS",
-    "ITCHING",
-    "SWELLING",
-    "NODULE",
-    "PAIN",
-  ]),
+  workoutPerformanceNotes: z.string().max(1000).optional().nullable(),
+  waterLiters: z.coerce
+    .number()
+    .min(0, "Informe a média de água em litros.")
+    .max(15),
+  bowelOptions: z
+    .array(z.enum(["Normal", "Ressecadas", "Diarreia", "Sem evacuar"]))
+    .min(1, "Informe como está o funcionamento intestinal."),
+  bowelDaysWithout: z.coerce.number().int().min(1).max(30).optional().nullable(),
+  sideEffectsNone: z.boolean().default(false),
+  sideEffectsSelected: z
+    .record(z.string(), z.enum(["", "Leve", "Moderada", "Intensa"]))
+    .default({}),
+  sideEffectsOtherText: z.string().max(300).optional().nullable(),
+  sideEffectsOtherIntensity: z
+    .enum(["", "Leve", "Moderada", "Intensa"])
+    .optional()
+    .nullable(),
+  injectionSiteHadReaction: z.boolean().default(false),
   injectionSiteNotes: z.string().max(600).optional().nullable(),
   weekRating: z.coerce.number().int().min(0).max(10),
   patientQuestions: z.string().max(1500).optional().nullable(),
 });
 
-function evaluateClinicalAlertLevel(
-  sideEffects: Record<string, number>,
-  injectionSiteReaction: string,
-  dietAdherencePct: number
-): "NORMAL" | "ATTENTION" | "HIGH" {
-  const maxIntensity = Math.max(0, ...Object.values(sideEffects));
-  const severeInjection = ["SWELLING", "NODULE", "PAIN"].includes(
-    injectionSiteReaction
-  );
-  if (maxIntensity >= 3 || severeInjection) {
+function deriveBowelStatus(
+  options: string[]
+): "NORMAL" | "CONSTIPATED" | "DIARRHEA" | "IRREGULAR" {
+  if (options.includes("Normal") && options.length === 1) return "NORMAL";
+  const hasConstip =
+    options.includes("Ressecadas") || options.includes("Sem evacuar");
+  const hasDiarrhea = options.includes("Diarreia");
+  if (hasConstip && hasDiarrhea) return "IRREGULAR";
+  if (hasDiarrhea) return "DIARRHEA";
+  if (hasConstip) return "CONSTIPATED";
+  return "NORMAL";
+}
+
+function deriveInjectionReactionCode(
+  hadReaction: boolean,
+  notes?: string | null
+): string {
+  if (!hadReaction) return "NONE";
+  const norm = (notes || "").toLowerCase();
+  if (norm.includes("caroço") || norm.includes("caroco") || norm.includes("nódulo")) {
+    return "NODULE";
+  }
+  if (norm.includes("dor")) return "PAIN";
+  if (norm.includes("incha")) return "SWELLING";
+  if (norm.includes("vermelh")) return "REDNESS";
+  if (norm.includes("coceira")) return "ITCHING";
+  return "OTHER";
+}
+
+function evaluateClinicalAlertLevel(params: {
+  sideEffectsNone: boolean;
+  sideEffectsSelected: Record<string, string>;
+  sideEffectsOtherIntensity?: string | null;
+  bowelDaysWithout?: number | null;
+  injectionSiteHadReaction: boolean;
+  injectionSiteNotes?: string | null;
+  dietFollowLabel: string;
+}): "NORMAL" | "ATTENTION" | "HIGH" {
+  if (!params.sideEffectsNone) {
+    const intensities = [
+      ...Object.values(params.sideEffectsSelected),
+      params.sideEffectsOtherIntensity || "",
+    ];
+    if (intensities.includes("Intensa")) return "HIGH";
+    const vomitos = params.sideEffectsSelected["Vômitos"];
+    if (vomitos === "Moderada" || vomitos === "Intensa") return "HIGH";
+  }
+
+  if (params.bowelDaysWithout && params.bowelDaysWithout >= 4) {
     return "HIGH";
   }
+
+  const injText = (params.injectionSiteNotes || "").toLowerCase();
   if (
-    maxIntensity >= 2 ||
-    injectionSiteReaction !== "NONE" ||
-    dietAdherencePct < 60
+    params.injectionSiteHadReaction &&
+    (injText.includes("caroço") ||
+      injText.includes("caroco") ||
+      injText.includes("incha") ||
+      injText.includes("dor"))
+  ) {
+    return "HIGH";
+  }
+
+  const hasModerate =
+    !params.sideEffectsNone &&
+    [
+      ...Object.values(params.sideEffectsSelected),
+      params.sideEffectsOtherIntensity || "",
+    ].includes("Moderada");
+
+  if (
+    hasModerate ||
+    params.injectionSiteHadReaction ||
+    params.dietFollowLabel === "Não" ||
+    (params.bowelDaysWithout && params.bowelDaysWithout >= 2)
   ) {
     return "ATTENTION";
   }
+
   return "NORMAL";
+}
+
+function formatCheckinForClient(h: {
+  id: string;
+  weekKey: string;
+  submittedAt: Date;
+  currentWeightKg: number;
+  weightDeltaKg: number | null;
+  medicationDoseMg: number | null;
+  hungerControlScore: number;
+  hungerControlLabel: string | null;
+  dietAdherencePct: number;
+  dietFollowLabel: string | null;
+  dietDifficulties: string | null;
+  workoutDays: number;
+  workoutPerformanceScore: number;
+  workoutPerformanceNotes: string | null;
+  avgWaterMl: number;
+  bowelStatus: string;
+  bowelOptionsJson: string | null;
+  bowelDaysWithout: number | null;
+  bowelNotes: string | null;
+  sideEffectsNone: boolean;
+  sideEffectsJson: string;
+  sideEffectsOtherText: string | null;
+  sideEffectsOtherIntensity: string | null;
+  injectionSiteHadReaction: boolean;
+  injectionSiteReaction: string;
+  injectionSiteNotes: string | null;
+  weekRating: number;
+  patientQuestions: string | null;
+  clinicalAlertLevel: string;
+  reviewedByDoctorAt: Date | null;
+}) {
+  const hungerFallback =
+    FOME_OPTIONS.find((f) => f.score === h.hungerControlScore)?.label ||
+    "Moderada";
+  const dietFallback =
+    h.dietAdherencePct >= 90
+      ? "Sim"
+      : h.dietAdherencePct >= 60
+      ? "Na maior parte dos dias"
+      : "Não";
+
+  let bowelOptions: string[] = [];
+  if (h.bowelOptionsJson) {
+    try {
+      bowelOptions = JSON.parse(h.bowelOptionsJson);
+    } catch {
+      bowelOptions = [];
+    }
+  } else {
+    if (h.bowelStatus === "NORMAL") bowelOptions = ["Normal"];
+    else if (h.bowelStatus === "DIARRHEA") bowelOptions = ["Diarreia"];
+    else bowelOptions = ["Ressecadas"];
+  }
+
+  return {
+    ...h,
+    hungerControlLabel: h.hungerControlLabel || hungerFallback,
+    dietFollowLabel: h.dietFollowLabel || dietFallback,
+    bowelOptions,
+    sideEffects: JSON.parse(h.sideEffectsJson || "{}") as Record<
+      string,
+      string | number
+    >,
+    injectionSiteHadReaction:
+      h.injectionSiteHadReaction || h.injectionSiteReaction !== "NONE",
+  };
 }
 
 export async function GET() {
@@ -98,13 +237,7 @@ export async function GET() {
             email: doctor.notificationEmail,
           }
         : null,
-      history: history.map((h) => ({
-        ...h,
-        sideEffects: JSON.parse(h.sideEffectsJson || "{}") as Record<
-          string,
-          number
-        >,
-      })),
+      history: history.map(formatCheckinForClient),
     });
   } catch (error) {
     return handleApiError(error);
@@ -157,11 +290,44 @@ export async function POST(request: Request) {
         ? Math.round((data.currentWeightKg - baseWeight) * 10) / 10
         : null;
 
-    const alertLevel = evaluateClinicalAlertLevel(
-      data.sideEffects,
-      data.injectionSiteReaction,
-      data.dietAdherencePct
+    const fomeMatch = FOME_OPTIONS.find(
+      (f) => f.label === data.hungerControlLabel
     );
+    const dietaMatch = DIETA_OPTIONS.find(
+      (d) => d.label === data.dietFollowLabel
+    );
+
+    const avgWaterMl = Math.round(data.waterLiters * 1000);
+    const bowelStatus = deriveBowelStatus(data.bowelOptions);
+    const bowelDaysWithout = data.bowelOptions.includes("Sem evacuar")
+      ? data.bowelDaysWithout ?? null
+      : null;
+
+    const cleanSideEffects = data.sideEffectsNone
+      ? {}
+      : data.sideEffectsSelected;
+    const otherText = data.sideEffectsNone
+      ? null
+      : data.sideEffectsOtherText?.trim() || null;
+    const otherIntensity =
+      data.sideEffectsNone || !otherText
+        ? null
+        : data.sideEffectsOtherIntensity || null;
+
+    const injectionReactionCode = deriveInjectionReactionCode(
+      data.injectionSiteHadReaction,
+      data.injectionSiteNotes
+    );
+
+    const alertLevel = evaluateClinicalAlertLevel({
+      sideEffectsNone: data.sideEffectsNone,
+      sideEffectsSelected: cleanSideEffects,
+      sideEffectsOtherIntensity: otherIntensity,
+      bowelDaysWithout,
+      injectionSiteHadReaction: data.injectionSiteHadReaction,
+      injectionSiteNotes: data.injectionSiteNotes,
+      dietFollowLabel: data.dietFollowLabel,
+    });
 
     const created = await prisma.weeklyCheckin.create({
       data: {
@@ -176,24 +342,33 @@ export async function POST(request: Request) {
         lastInjectionDate: data.lastInjectionDate
           ? new Date(data.lastInjectionDate)
           : null,
-        hungerControlScore: data.hungerControlScore,
-        dietAdherencePct: data.dietAdherencePct,
+        hungerControlScore: fomeMatch?.score ?? 3,
+        hungerControlLabel: data.hungerControlLabel,
+        dietAdherencePct: dietaMatch?.adherencePct ?? 75,
+        dietFollowLabel: data.dietFollowLabel,
         dietDifficulties: data.dietDifficulties?.trim() || null,
         workoutDays: data.workoutDays,
-        workoutPerformanceScore: data.workoutPerformanceScore,
-        avgWaterMl: data.avgWaterMl,
-        bowelStatus: data.bowelStatus,
-        bowelNotes: data.bowelNotes?.trim() || null,
-        sideEffectsJson: JSON.stringify(data.sideEffects),
-        injectionSiteReaction: data.injectionSiteReaction,
-        injectionSiteNotes: data.injectionSiteNotes?.trim() || null,
+        workoutPerformanceScore: data.workoutDays >= 4 ? 5 : data.workoutDays >= 2 ? 4 : 3,
+        workoutPerformanceNotes: data.workoutPerformanceNotes?.trim() || null,
+        avgWaterMl,
+        bowelStatus,
+        bowelOptionsJson: JSON.stringify(data.bowelOptions),
+        bowelDaysWithout,
+        sideEffectsNone: data.sideEffectsNone,
+        sideEffectsJson: JSON.stringify(cleanSideEffects),
+        sideEffectsOtherText: otherText,
+        sideEffectsOtherIntensity: otherIntensity,
+        injectionSiteHadReaction: data.injectionSiteHadReaction,
+        injectionSiteReaction: injectionReactionCode,
+        injectionSiteNotes: data.injectionSiteHadReaction
+          ? data.injectionSiteNotes?.trim() || null
+          : null,
         weekRating: data.weekRating,
         patientQuestions: data.patientQuestions?.trim() || null,
         clinicalAlertLevel: alertLevel,
       },
     });
 
-    // Atualiza dose atual do perfil se o paciente informou
     if (data.medicationDoseMg !== undefined && data.medicationDoseMg !== null) {
       await prisma.patientProfile.update({
         where: { id: session.patientId },
@@ -201,7 +376,6 @@ export async function POST(request: Request) {
       });
     }
 
-    // AUTOMAÇÃO OBRIGATÓRIA 1 e 2: Notificação interna + E-mail formatado para o médico vinculado
     let emailStatus = "NO_DOCTOR_LINKED";
     let notificationCreated = false;
 
@@ -215,8 +389,8 @@ export async function POST(request: Request) {
 
       const deltaSummary =
         weightDeltaKg === null
-          ? `${data.currentWeightKg.toFixed(1)} kg`
-          : `${data.currentWeightKg.toFixed(1)} kg (${weightDeltaKg > 0 ? "+" : ""}${weightDeltaKg.toFixed(1)} kg)`;
+          ? `${data.currentWeightKg.toFixed(1).replace(".", ",")} kg`
+          : `${data.currentWeightKg.toFixed(1).replace(".", ",")} kg (${weightDeltaKg > 0 ? "+" : ""}${weightDeltaKg.toFixed(1).replace(".", ",")} kg)`;
 
       await prisma.notification.create({
         data: {
@@ -230,8 +404,8 @@ export async function POST(request: Request) {
             alertLevel === "HIGH"
               ? `Alerta clínico: novo check-in de ${patient.user.fullName}`
               : `Novo questionário semanal de ${patient.user.fullName}`,
-          body: `Semana ${week.weekKey} · Peso ${deltaSummary} · Adesão ${data.dietAdherencePct}% · Nota ${data.weekRating}/10.${
-            data.patientQuestions ? " Possui dúvida clínica pendente." : ""
+          body: `Semana ${week.weekKey} · Peso ${deltaSummary} · Fome: ${data.hungerControlLabel} · Dieta: ${data.dietFollowLabel} · Nota ${data.weekRating}/10.${
+            data.patientQuestions?.trim() ? " Possui dúvida clínica pendente." : ""
           }`,
           actionUrl: `/medico/pacientes/${patient.id}`,
           metadataJson: JSON.stringify({
@@ -252,19 +426,23 @@ export async function POST(request: Request) {
           patientName: patient.user.fullName,
           protocolName: patient.protocolName,
           weekKey: week.weekKey,
+          dateLabel: formatDateBR(created.submittedAt),
           currentWeightKg: data.currentWeightKg,
           weightDeltaKg,
           medicationDoseMg: created.medicationDoseMg,
-          hungerControlScore: data.hungerControlScore,
-          dietAdherencePct: data.dietAdherencePct,
+          hungerControlLabel: data.hungerControlLabel,
+          dietFollowLabel: data.dietFollowLabel,
           dietDifficulties: created.dietDifficulties,
           workoutDays: data.workoutDays,
-          workoutPerformanceScore: data.workoutPerformanceScore,
-          avgWaterMl: data.avgWaterMl,
-          bowelStatus: data.bowelStatus,
-          bowelNotes: created.bowelNotes,
-          sideEffects: data.sideEffects,
-          injectionSiteReaction: data.injectionSiteReaction,
+          workoutPerformanceNotes: created.workoutPerformanceNotes,
+          avgWaterMl,
+          bowelOptions: data.bowelOptions,
+          bowelDaysWithout,
+          sideEffectsNone: data.sideEffectsNone,
+          sideEffectsSelected: cleanSideEffects,
+          sideEffectsOtherText: otherText,
+          sideEffectsOtherIntensity: otherIntensity,
+          injectionSiteHadReaction: data.injectionSiteHadReaction,
           injectionSiteNotes: created.injectionSiteNotes,
           weekRating: data.weekRating,
           patientQuestions: created.patientQuestions,
@@ -289,7 +467,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json(
       {
-        checkin: created,
+        checkin: formatCheckinForClient(created),
         automation: {
           doctorName: doctor?.user.fullName ?? null,
           doctorEmail: doctor?.notificationEmail ?? null,

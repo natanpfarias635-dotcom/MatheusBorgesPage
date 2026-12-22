@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   ClipboardCheck,
+  Copy,
   Plus,
   Save,
   Search,
@@ -30,11 +31,10 @@ import {
   ReferenceLine,
 } from "recharts";
 import {
-  BOWEL_STATUS_LABELS,
-  INJECTION_REACTION_LABELS,
+  FOME_OPTIONS,
   INTENSITY_LABELS,
   MEAL_TYPE_LABELS,
-  SIDE_EFFECT_FIELDS,
+  formatWeeklyCheckinPlainText,
 } from "@/lib/constants";
 import { formatDateBR, formatDateTimeBR, getTodayIsoDate } from "@/lib/week";
 
@@ -126,14 +126,23 @@ interface PatientDetailPayload {
     weightDeltaKg: number | null;
     medicationDoseMg: number | null;
     hungerControlScore: number;
+    hungerControlLabel: string | null;
     dietAdherencePct: number;
+    dietFollowLabel: string | null;
     dietDifficulties: string | null;
     workoutDays: number;
     workoutPerformanceScore: number;
+    workoutPerformanceNotes: string | null;
     avgWaterMl: number;
     bowelStatus: string;
+    bowelOptions: string[];
+    bowelDaysWithout: number | null;
     bowelNotes: string | null;
-    sideEffects: Record<string, number>;
+    sideEffectsNone: boolean;
+    sideEffects: Record<string, string | number>;
+    sideEffectsOtherText: string | null;
+    sideEffectsOtherIntensity: string | null;
+    injectionSiteHadReaction: boolean;
     injectionSiteReaction: string;
     injectionSiteNotes: string | null;
     weekRating: number;
@@ -585,9 +594,49 @@ export default function DoctorPatientDetailPage() {
             <div className="card">Este paciente ainda não enviou questionários semanais.</div>
           ) : (
             checkins.map((c) => {
-              const activeEffects = SIDE_EFFECT_FIELDS.filter(
-                (f) => (c.sideEffects[f.key] ?? 0) > 0
-              );
+              const hungerLabel =
+                c.hungerControlLabel ||
+                FOME_OPTIONS.find((f) => f.score === c.hungerControlScore)?.label ||
+                `${c.hungerControlScore}/5`;
+              const dietLabel =
+                c.dietFollowLabel ||
+                (c.dietAdherencePct >= 90
+                  ? "Sim"
+                  : c.dietAdherencePct >= 60
+                  ? "Na maior parte dos dias"
+                  : "Não");
+
+              const bowelText =
+                c.bowelOptions && c.bowelOptions.length > 0
+                  ? c.bowelOptions
+                      .map((op) => {
+                        if (op === "Sem evacuar") {
+                          const d = c.bowelDaysWithout ?? "__";
+                          return `Fiquei sem evacuar por ${d} ${Number(d) === 1 ? "dia" : "dias"}`;
+                        }
+                        return op;
+                      })
+                      .join(" · ")
+                  : "Normal";
+
+              const sideEffectSummary: string[] = [];
+              if (!c.sideEffectsNone) {
+                for (const [k, v] of Object.entries(c.sideEffects || {})) {
+                  if (typeof v === "number") {
+                    if (v > 0) sideEffectSummary.push(`${k}: ${INTENSITY_LABELS[v] || v}`);
+                  } else {
+                    sideEffectSummary.push(`${k}${v ? `: ${v}` : ""}`);
+                  }
+                }
+                if (c.sideEffectsOtherText?.trim()) {
+                  sideEffectSummary.push(
+                    `Outro (${c.sideEffectsOtherText.trim()})${
+                      c.sideEffectsOtherIntensity ? `: ${c.sideEffectsOtherIntensity}` : ""
+                    }`
+                  );
+                }
+              }
+
               return (
                 <article key={c.id} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                   <div className="card-header" style={{ marginBottom: 0 }}>
@@ -613,65 +662,100 @@ export default function DoctorPatientDetailPage() {
                       </span>
                     </div>
 
-                    <div style={{ textAlign: "right" }}>
-                      <div className="serif-title tabular" style={{ fontSize: 28 }}>
-                        {c.currentWeightKg.toFixed(1)} kg
+                    <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                      <div style={{ textAlign: "right" }}>
+                        <div className="serif-title tabular" style={{ fontSize: 28 }}>
+                          {c.currentWeightKg.toFixed(1).replace(".", ",")} kg
+                        </div>
+                        {c.weightDeltaKg !== null && (
+                          <span
+                            className="mono"
+                            style={{
+                              fontSize: 13,
+                              color: c.weightDeltaKg <= 0 ? "var(--success)" : "var(--accent)",
+                            }}
+                          >
+                            {c.weightDeltaKg > 0 ? "+" : ""}
+                            {c.weightDeltaKg.toFixed(1).replace(".", ",")} kg
+                          </span>
+                        )}
                       </div>
-                      {c.weightDeltaKg !== null && (
-                        <span
-                          className="mono"
-                          style={{
-                            fontSize: 13,
-                            color: c.weightDeltaKg <= 0 ? "var(--success)" : "var(--accent)",
-                          }}
-                        >
-                          {c.weightDeltaKg > 0 ? "+" : ""}
-                          {c.weightDeltaKg.toFixed(1)} kg
-                        </span>
-                      )}
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => {
+                          const txt = formatWeeklyCheckinPlainText({
+                            dateLabel: formatDateBR(c.submittedAt),
+                            weightKg: c.currentWeightKg,
+                            hungerLabel,
+                            dietLabel,
+                            dietDifficulties: c.dietDifficulties,
+                            workoutDays: c.workoutDays,
+                            workoutPerformanceNotes: c.workoutPerformanceNotes,
+                            waterLiters: (c.avgWaterMl / 1000).toFixed(1),
+                            bowelOptions: c.bowelOptions || [],
+                            bowelDaysWithout: c.bowelDaysWithout,
+                            sideEffectsNone: c.sideEffectsNone,
+                            sideEffectsSelected: c.sideEffects,
+                            sideEffectsOtherText: c.sideEffectsOtherText,
+                            sideEffectsOtherIntensity: c.sideEffectsOtherIntensity,
+                            injectionSiteHadReaction: c.injectionSiteHadReaction,
+                            injectionSiteNotes: c.injectionSiteNotes,
+                            weekRating: c.weekRating,
+                            patientQuestions: c.patientQuestions,
+                          });
+                          navigator.clipboard?.writeText(txt);
+                          setFeedback(`Resumo de ${c.weekKey} copiado para a área de transferência.`);
+                        }}
+                      >
+                        <Copy size={14} /> Copiar
+                      </button>
                     </div>
                   </div>
 
                   <div className="grid-4" style={{ gap: 10 }}>
                     <div className="card-subtle" style={{ padding: 12 }}>
-                      <span className="hint">Controle fome</span>
-                      <div style={{ fontWeight: 700 }}>{c.hungerControlScore}/5</div>
+                      <span className="hint">2. Fome</span>
+                      <div style={{ fontWeight: 700, fontSize: 13 }}>{hungerLabel}</div>
                     </div>
                     <div className="card-subtle" style={{ padding: 12 }}>
-                      <span className="hint">Adesão dieta</span>
-                      <div style={{ fontWeight: 700 }}>{c.dietAdherencePct}%</div>
+                      <span className="hint">3. Dieta</span>
+                      <div style={{ fontWeight: 700, fontSize: 13 }}>{dietLabel}</div>
                     </div>
                     <div className="card-subtle" style={{ padding: 12 }}>
-                      <span className="hint">Treinos / Água</span>
-                      <div style={{ fontWeight: 700 }}>
-                        {c.workoutDays}d (rend. {c.workoutPerformanceScore}/5) ·{" "}
-                        {(c.avgWaterMl / 1000).toFixed(1)}L
+                      <span className="hint">4–5. Treinos · Água</span>
+                      <div style={{ fontWeight: 700, fontSize: 13 }}>
+                        {c.workoutDays}d · {(c.avgWaterMl / 1000).toFixed(1).replace(".", ",")}L/dia
                       </div>
                     </div>
                     <div className="card-subtle" style={{ padding: 12 }}>
-                      <span className="hint">Nota da semana</span>
-                      <div style={{ fontWeight: 700 }}>{c.weekRating}/10</div>
+                      <span className="hint">9. Nota da semana</span>
+                      <div style={{ fontWeight: 700, fontSize: 13 }}>{c.weekRating}/10</div>
                     </div>
                   </div>
 
                   <div style={{ fontSize: 14, display: "flex", flexDirection: "column", gap: 6 }}>
                     <div>
-                      <strong>Intestino:</strong> {BOWEL_STATUS_LABELS[c.bowelStatus]}
+                      <strong>6. Intestino:</strong> {bowelText}
                       {c.bowelNotes ? ` — ${c.bowelNotes}` : ""}
                     </div>
                     <div>
-                      <strong>Local da aplicação:</strong>{" "}
-                      {INJECTION_REACTION_LABELS[c.injectionSiteReaction]}
-                      {c.injectionSiteNotes ? ` — ${c.injectionSiteNotes}` : ""}
+                      <strong>7. Colaterais:</strong>{" "}
+                      {c.sideEffectsNone || sideEffectSummary.length === 0
+                        ? "Nenhum efeito relatado"
+                        : sideEffectSummary.join(" · ")}
                     </div>
                     <div>
-                      <strong>Efeitos colaterais:</strong>{" "}
-                      {activeEffects.length === 0
-                        ? "Nenhum efeito relatado"
-                        : activeEffects
-                            .map((f) => `${f.label}: ${INTENSITY_LABELS[c.sideEffects[f.key]]} (${c.sideEffects[f.key]}/3)`)
-                            .join(" · ")}
+                      <strong>8. Aplicação anterior:</strong>{" "}
+                      {c.injectionSiteHadReaction
+                        ? `Sim, houve reação${c.injectionSiteNotes ? ` — ${c.injectionSiteNotes}` : ""}`
+                        : "Não"}
                     </div>
+                    {c.workoutPerformanceNotes && (
+                      <div>
+                        <strong>Rendimento nos treinos:</strong> {c.workoutPerformanceNotes}
+                      </div>
+                    )}
                     {c.dietDifficulties && (
                       <div>
                         <strong>Dificuldades na dieta:</strong> {c.dietDifficulties}
@@ -679,9 +763,9 @@ export default function DoctorPatientDetailPage() {
                     )}
                     {c.patientQuestions && (
                       <div className="alert alert-info" style={{ marginTop: 4 }}>
-                        <div>
-                          <strong>Dúvida do paciente:</strong> {c.patientQuestions}
-                        </div>
+                        <span>
+                          <strong>10. Dúvida do paciente:</strong> {c.patientQuestions}
+                        </span>
                       </div>
                     )}
                   </div>

@@ -189,33 +189,42 @@ model Payment {
 }
 
 model WeeklyCheckin {
-  id                      String    @id @default(cuid())
-  patientId               String
-  doctorId                String?
-  weekKey                 String    // Ex: 2026-W52
-  weekStartDate           DateTime
-  weekEndDate             DateTime
-  submittedAt             DateTime  @default(now())
-  currentWeightKg         Float
-  weightDeltaKg           Float?
-  medicationDoseMg        Float?
-  lastInjectionDate       DateTime?
-  hungerControlScore      Int       // 1..5
-  dietAdherencePct        Int       // 0..100
-  dietDifficulties        String?
-  workoutDays             Int       // 0..7
-  workoutPerformanceScore Int       // 1..5
-  avgWaterMl              Int
-  bowelStatus             String    // NORMAL | CONSTIPATED | DIARRHEA | IRREGULAR
-  bowelNotes              String?
-  sideEffectsJson         String    // JSON Record<string, 0|1|2|3>
-  injectionSiteReaction   String    @default("NONE") // NONE | REDNESS | ITCHING | SWELLING | NODULE | PAIN
-  injectionSiteNotes      String?
-  weekRating              Int       // 0..10
-  patientQuestions        String?
-  clinicalAlertLevel      String    @default("NORMAL") // NORMAL | ATTENTION | HIGH
-  reviewedByDoctorAt      DateTime?
-  doctorInternalNotes     String?
+  id                        String    @id @default(cuid())
+  patientId                 String
+  doctorId                  String?
+  weekKey                   String    // Ex: 2026-W52
+  weekStartDate             DateTime
+  weekEndDate               DateTime
+  submittedAt               DateTime  @default(now())
+  currentWeightKg           Float
+  weightDeltaKg             Float?
+  medicationDoseMg          Float?
+  lastInjectionDate         DateTime?
+  hungerControlScore        Int       // 1..5
+  hungerControlLabel        String?   // Muito controlada | Bem controlada | Moderada | Pouco controlada | Sem efeito da medicação
+  dietAdherencePct          Int       // 0..100
+  dietFollowLabel           String?   // Sim | Na maior parte dos dias | Não
+  dietDifficulties          String?
+  workoutDays               Int       // 0..7
+  workoutPerformanceScore   Int       @default(3) // 1..5 (compatibilidade)
+  workoutPerformanceNotes   String?   // Texto livre sobre rendimento nos treinos
+  avgWaterMl                Int
+  bowelStatus               String    // NORMAL | CONSTIPATED | DIARRHEA | IRREGULAR
+  bowelOptionsJson          String?   // JSON string[]: ["Normal"] ou ["Ressecadas", "Sem evacuar"]
+  bowelDaysWithout          Int?      // Fiquei sem evacuar por X dias
+  bowelNotes                String?
+  sideEffectsNone           Boolean   @default(false)
+  sideEffectsJson           String    // JSON Record<string, string | number>
+  sideEffectsOtherText      String?
+  sideEffectsOtherIntensity String?   // Leve | Moderada | Intensa
+  injectionSiteHadReaction  Boolean   @default(false)
+  injectionSiteReaction     String    @default("NONE") // NONE | REDNESS | ITCHING | SWELLING | NODULE | PAIN | OTHER
+  injectionSiteNotes        String?
+  weekRating                Int       // 0..10
+  patientQuestions          String?
+  clinicalAlertLevel        String    @default("NORMAL") // NORMAL | ATTENTION | HIGH
+  reviewedByDoctorAt        DateTime?
+  doctorInternalNotes       String?
 
   patient     PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
   doctor      DoctorProfile? @relation(fields: [doctorId], references: [id], onDelete: SetNull)

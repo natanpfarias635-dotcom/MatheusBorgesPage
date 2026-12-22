@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
   CopyCheck,
   Droplets,
   Plus,
@@ -393,6 +394,50 @@ export default function PatientNutritionPage() {
     data.prescribedDiet?.meals.map((m) => m.mealType) || []
   );
 
+  async function handleCopyDailySummary() {
+    const brDate = selectedDate.split("-").reverse().join("/");
+    const lines: string[] = [];
+    lines.push(`Diário Nutricional (${brDate})`);
+    lines.push(
+      `Resumo: ${Math.round(log.totalKcal)} / ${log.goalKcalSnapshot} kcal · Proteína ${Math.round(
+        log.totalProteinG
+      )}g · Carbo ${Math.round(log.totalCarbsG)}g · Gordura ${Math.round(log.totalFatG)}g`
+    );
+    lines.push("");
+
+    for (const slot of MEAL_TYPE_OPTIONS) {
+      const meal = log.meals.find((m) => m.mealType === slot.key);
+      lines.push(slot.label);
+      if (meal?.status === "SKIPPED") {
+        lines.push(
+          slot.key === "SNACK_EXTRA"
+            ? "Não comi/bebi nada entre as refeições."
+            : "Pulei"
+        );
+      } else if (!meal || meal.items.length === 0) {
+        lines.push("(não informado)");
+      } else {
+        if (meal.loggedTime) lines.push(`Horário: ${meal.loggedTime}`);
+        for (const it of meal.items) {
+          lines.push(
+            `• ${it.quantity}x ${it.portionLabelSnapshot} de ${it.foodNameSnapshot} (${Math.round(
+              it.kcal
+            )} kcal)`
+          );
+        }
+      }
+      lines.push("");
+    }
+
+    lines.push(`Água ao longo do dia: ${(log.totalWaterMl / 1000).toFixed(2).replace(".", ",")} L`);
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setFeedback("Diário alimentar do dia copiado!");
+    } catch {
+      setFeedback("Não foi possível copiar automaticamente.");
+    }
+  }
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
       {/* Cabeçalho + Seletor de Data */}
@@ -404,7 +449,7 @@ export default function PatientNutritionPage() {
           </p>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -437,6 +482,13 @@ export default function PatientNutritionPage() {
             onClick={() => setSelectedDate(getTodayIsoDate())}
           >
             Hoje
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleCopyDailySummary}
+          >
+            <Copy size={14} /> Copiar diário
           </button>
         </div>
       </div>
@@ -598,6 +650,14 @@ export default function PatientNutritionPage() {
       {/* ABA 1: DIÁRIO ALIMENTAR + ÁGUA */}
       {tab === "DIARY" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+          <div className="alert alert-info" style={{ fontSize: 13 }}>
+            <span>
+              <strong>Como preencher seu diário alimentar:</strong> Anote o que você comeu e bebeu
+              em cada refeição com horário e medidas caseiras (<strong>colher, copo, fatia, unidade ou gramas</strong>).
+              Coma como de costume e, se pular alguma refeição, marque o botão <strong>&ldquo;Pulei&rdquo;</strong>.
+            </span>
+          </div>
+
           {/* Controle rápido de água */}
           <section className="card" style={{ padding: 18 }}>
             <div
@@ -689,6 +749,7 @@ export default function PatientNutritionPage() {
             const meal = log.meals.find((m) => m.mealType === slot.key);
             const items = meal?.items || [];
             const isSkipped = meal?.status === "SKIPPED";
+            const isSnackExtra = slot.key === "SNACK_EXTRA";
             const mealKcal = Math.round(items.reduce((s, i) => s + i.kcal, 0));
             const mealP = Math.round(items.reduce((s, i) => s + i.proteinG, 0));
             const hasPrescribed = prescribedMealTypes.has(slot.key);
@@ -699,7 +760,9 @@ export default function PatientNutritionPage() {
                   <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                     <strong style={{ fontSize: 16 }}>{slot.label}</strong>
                     {isSkipped ? (
-                      <span className="badge badge-warning">Refeição pulada</span>
+                      <span className="badge badge-warning">
+                        {isSnackExtra ? "Nada entre refeições" : "Refeição pulada"}
+                      </span>
                     ) : (
                       <span className="mono" style={{ fontSize: 13, color: "var(--ink-secondary)" }}>
                         {mealKcal} kcal · {mealP}g P
@@ -753,11 +816,22 @@ export default function PatientNutritionPage() {
                         handleMealUpdate(slot.key, {
                           action: "UPDATE_META",
                           status: isSkipped ? "CONSUMED" : "SKIPPED",
-                          skippedReason: isSkipped ? "" : "Pulei esta refeição",
+                          skippedReason: isSkipped
+                            ? ""
+                            : isSnackExtra
+                            ? "Não comi nada entre refeições"
+                            : "Pulei esta refeição",
                         })
                       }
                     >
-                      <SkipForward size={14} /> {isSkipped ? "Desmarcar pulei" : "Pulei"}
+                      <SkipForward size={14} />{" "}
+                      {isSnackExtra
+                        ? isSkipped
+                          ? "Nada entre refeições ✓"
+                          : "Não comi nada entre refeições"
+                        : isSkipped
+                        ? "Desmarcar pulei"
+                        : "Pulei"}
                     </button>
 
                     {!isSkipped && (
@@ -775,7 +849,9 @@ export default function PatientNutritionPage() {
 
                 {isSkipped ? (
                   <div style={{ padding: "14px 18px", fontSize: 13, color: "var(--ink-muted)" }}>
-                    Refeição marcada como pulada neste dia. Não entra na soma calórica.
+                    {isSnackExtra
+                      ? "Registrado: não comeu nem bebeu nada entre as refeições neste dia."
+                      : "Refeição marcada como pulada neste dia. Não entra na soma calórica."}
                   </div>
                 ) : items.length === 0 ? (
                   <div style={{ padding: "14px 18px", fontSize: 13, color: "var(--ink-muted)" }}>
