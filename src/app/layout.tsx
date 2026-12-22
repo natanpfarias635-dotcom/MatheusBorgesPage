@@ -24,9 +24,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Dr. Matheus Borges — Consultoria Médica de Emagrecimento & Metabolismo",
+  title: "Dr. Matheus Borges Coronado — Consultoria Médica de Emagrecimento & Metabolismo",
   description:
-    "Plataforma médica de acompanhamento em emagrecimento, protocolos modernos como Mounjaro, planejamento nutricional com tabela TACO/TBCA, questionário semanal e comunidade exclusiva.",
+    "Plataforma médica de acompanhamento em emagrecimento do Dr. Matheus Borges Coronado (CRM-SP 274428), protocolos modernos como Mounjaro, planejamento nutricional com tabela TACO/TBCA, questionário semanal e comunidade exclusiva.",
 };
 
 export default function RootLayout({

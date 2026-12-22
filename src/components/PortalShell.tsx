@@ -19,6 +19,7 @@ import {
   MessageSquareHeart,
 } from "lucide-react";
 import type { UserRole } from "@/lib/auth";
+import { BrandMark } from "@/components/BrandMark";
 
 interface PortalShellProps {
   role: UserRole;
@@ -127,10 +128,10 @@ export function PortalShell({
       {/* Topbar Mobile */}
       <header className="portal-topbar">
         <div className="brand-lockup">
-          <div className="brand-monogram">MB</div>
+          <BrandMark size={38} />
           <div>
             <div className="brand-name" style={{ fontSize: 16 }}>
-              Dr. Matheus Borges
+              Dr. Matheus Borges Coronado
             </div>
             <span className="brand-sub">{roleLabel}</span>
           </div>
@@ -166,9 +167,9 @@ export function PortalShell({
       >
         <div>
           <Link href="/" className="brand-lockup" onClick={() => setMobileOpen(false)}>
-            <div className="brand-monogram">MB</div>
+            <BrandMark size={38} />
             <div>
-              <div className="brand-name">Dr. Matheus Borges</div>
+              <div className="brand-name" style={{ fontSize: 16 }}>Dr. Matheus Borges Coronado</div>
               <span className="brand-sub">{roleLabel}</span>
             </div>
           </Link>

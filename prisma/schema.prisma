@@ -1,4 +1,4 @@
-// Prisma Schema — Sistema de Consultoria Médica de Emagrecimento (Dr. Matheus Borges)
+// Prisma Schema — Sistema de Consultoria Médica de Emagrecimento (Dr. Matheus Borges Coronado)
 // Compatível com SQLite em desenvolvimento local e PostgreSQL em produção
 // (para produção em PostgreSQL, altere provider para "postgresql" e ajuste DATABASE_URL).
 
@@ -545,3 +545,20 @@ model AuditLog {
   @@index([actorUserId, createdAt])
   @@index([resourceType, resourceId])
 }
+
+model SiteConfig {
+  id                    String   @id @default("default")
+  popupVideoEnabled     Boolean  @default(false)
+  popupVideoSourceType  String   @default("URL") // URL | UPLOAD
+  popupVideoUrl         String?
+  popupVideoTitle       String   @default("Conheça a Consultoria Dr. Matheus Borges Coronado")
+  popupVideoDescription String?  @default("Assista à apresentação do Dr. Matheus Borges Coronado sobre o acompanhamento médico semanal, nutrição estratégica e emagrecimento sustentável.")
+  popupVideoCtaLabel    String?  @default("Conhecer planos")
+  popupVideoCtaHref     String?  @default("#planos")
+  popupVideoMode        String   @default("MODAL") // MODAL | FLOATING
+  popupVideoShowOnce    Boolean  @default(true)
+  popupVideoAutoplay    Boolean  @default(false)
+  updatedByUserId       String?
+  updatedAt             DateTime @updatedAt
+}
+

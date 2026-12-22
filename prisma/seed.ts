@@ -24,7 +24,32 @@ async function main() {
   });
 
   if (existingAdmin) {
-    console.log("Banco já populado. Pulando seed inicial.");
+    await prisma.siteConfig.upsert({
+      where: { id: "default" },
+      update: {},
+      create: { id: "default" },
+    });
+
+    const existingMatheus = await prisma.user.findUnique({
+      where: { email: "matheus@matheusborges.med.br" },
+      include: { doctorProfile: true },
+    });
+    if (existingMatheus) {
+      if (existingMatheus.fullName === "Dr. Matheus Borges") {
+        await prisma.user.update({
+          where: { id: existingMatheus.id },
+          data: { fullName: "Dr. Matheus Borges Coronado" },
+        });
+      }
+      if (existingMatheus.doctorProfile?.crm === "184920") {
+        await prisma.doctorProfile.update({
+          where: { id: existingMatheus.doctorProfile.id },
+          data: { crm: "274428", crmUf: "SP" },
+        });
+      }
+    }
+
+    console.log("Banco já populado. Configurações sincronizadas.");
     return;
   }
 
@@ -113,12 +138,12 @@ async function main() {
       email: "matheus@matheusborges.med.br",
       passwordHash: await hash("Medico@123"),
       role: "DOCTOR",
-      fullName: "Dr. Matheus Borges",
+      fullName: "Dr. Matheus Borges Coronado",
       phone: "(11) 99123-4567",
       emailVerifiedAt: new Date(),
       doctorProfile: {
         create: {
-          crm: "184920",
+          crm: "274428",
           crmUf: "SP",
           specialty: "Medicina do Emagrecimento & Metabolismo",
           bio: "Médico dedicado ao tratamento baseado em evidências da obesidade, terapias incretínicas (tirzepatida/semaglutida) e preservação de massa magra.",
@@ -992,6 +1017,12 @@ async function main() {
         content: "A garrafinha na mesa salva demais! Parabéns pela disciplina!",
       },
     ],
+  });
+
+  await prisma.siteConfig.upsert({
+    where: { id: "default" },
+    update: {},
+    create: { id: "default" },
   });
 
   console.log("Seed concluído com sucesso! Total de alimentos TACO/TBCA:", TACO_FOODS.length);

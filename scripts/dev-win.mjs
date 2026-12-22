@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,7 +79,7 @@ if (!fs.existsSync(wasmEntry)) {
   runNpm(["install", "@next/swc-wasm-nodejs@16.5.3", "--no-save", "--legacy-peer-deps"]);
 }
 
-// 4. Garante Prisma Client e banco SQLite inicial populado
+// 4. Garante Prisma Client atualizado e banco SQLite sincronizado
 const prismaClientIndex = path.join(
   rootDir,
   "node_modules",
@@ -86,23 +87,36 @@ const prismaClientIndex = path.join(
   "client",
   "index.js"
 );
+const schemaPath = path.join(rootDir, "prisma", "schema.prisma");
+const schemaHashFile = path.join(rootDir, "node_modules", ".prisma", ".schema-hash");
+const currentSchemaHash = fs.existsSync(schemaPath)
+  ? crypto.createHash("sha256").update(fs.readFileSync(schemaPath)).digest("hex")
+  : "";
+const savedSchemaHash = fs.existsSync(schemaHashFile)
+  ? fs.readFileSync(schemaHashFile, "utf8").trim()
+  : "";
+const schemaChanged = Boolean(currentSchemaHash && currentSchemaHash !== savedSchemaHash);
 const devDbPath = path.join(rootDir, "prisma", "dev.db");
 
-if (!fs.existsSync(prismaClientIndex)) {
+if (!fs.existsSync(prismaClientIndex) || schemaChanged) {
   console.log("[Setup] Gerando Prisma Client...");
   runNodeScript(path.join("node_modules", "prisma", "build", "index.js"), ["generate"]);
 }
 
-if (!fs.existsSync(devDbPath)) {
-  console.log("[Setup] Criando e populando banco de dados local (tabela TACO/TBCA + contas de teste)...");
+if (!fs.existsSync(devDbPath) || schemaChanged) {
+  console.log("[Setup] Sincronizando banco de dados local (tabela TACO/TBCA + configuracoes)...");
   runNodeScript(path.join("node_modules", "prisma", "build", "index.js"), ["db", "push"]);
   runNodeScript(path.join("node_modules", "tsx", "dist", "cli.mjs"), ["prisma/seed.ts"]);
+  if (currentSchemaHash) {
+    fs.mkdirSync(path.dirname(schemaHashFile), { recursive: true });
+    fs.writeFileSync(schemaHashFile, currentSchemaHash, "utf8");
+  }
 }
 
 // 5. Inicia servidor Next.js usando WASM + Webpack
 console.log("");
 console.log("===============================================================");
-console.log("  Dr. Matheus Borges — Consultoria Medica de Emagrecimento");
+console.log("  Dr. Matheus Borges Coronado — Consultoria Medica");
 console.log("  Iniciando servidor local (mantenha esta janela aberta)");
 console.log("===============================================================");
 console.log("");

@@ -267,7 +267,7 @@ export async function queueAndDispatchCheckinEmail(ctx: CheckinEmailContext) {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const from =
     process.env.EMAIL_FROM ||
-    "Consultoria Dr. Matheus Borges <noreply@matheusborges.med.br>";
+    "Consultoria Dr. Matheus Borges Coronado <noreply@matheusborges.med.br>";
 
   if (!apiKey) {
     return prisma.emailOutbox.update({
@@ -321,7 +321,7 @@ export async function queuePasswordResetEmail(
   fullName: string,
   resetUrl: string
 ) {
-  const subject = "Redefinição de senha — Consultoria Dr. Matheus Borges";
+  const subject = "Redefinição de senha — Consultoria Dr. Matheus Borges Coronado";
   const htmlBody = `<div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px;">
     <h2 style="color:#1e4d40;">Olá, ${escapeHtml(fullName)}</h2>
     <p>Recebemos uma solicitação para redefinir sua senha de acesso.</p>
@@ -344,7 +344,7 @@ export async function queuePasswordResetEmail(
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const from =
     process.env.EMAIL_FROM ||
-    "Consultoria Dr. Matheus Borges <noreply@matheusborges.med.br>";
+    "Consultoria Dr. Matheus Borges Coronado <noreply@matheusborges.med.br>";
 
   if (!apiKey) {
     return prisma.emailOutbox.update({

@@ -8,12 +8,12 @@ import { ArrowLeft, ArrowRight, Lock, ShieldCheck } from "lucide-react";
 const DEMO_ACCOUNTS = [
   {
     label: "Paciente — Mariana Silva",
-    role: "Grupo Pacientes (vinculada ao Dr. Matheus)",
+    role: "Grupo Pacientes (vinculada ao Dr. Matheus Borges Coronado)",
     email: "mariana@paciente.com",
     pw: "Paciente@123",
   },
   {
-    label: "Médico — Dr. Matheus Borges",
+    label: "Médico — Dr. Matheus Borges Coronado",
     role: "Grupo Médicos (vê Mariana e Rafael)",
     email: "matheus@matheusborges.med.br",
     pw: "Medico@123",
@@ -26,7 +26,7 @@ const DEMO_ACCOUNTS = [
   },
   {
     label: "Administrador da Clínica",
-    role: "Gestão de vínculos, médicos, planos e moderação",
+    role: "Gestão de vínculos, médicos, planos, vídeo e moderação",
     email: "admin@matheusborges.med.br",
     pw: "Admin@123",
   },
@@ -71,21 +71,18 @@ export default function LoginPage() {
     <div className="auth-page">
       {/* Coluna editorial esquerda */}
       <aside className="auth-side-visual">
-        <div className="brand-lockup">
-          <div
-            className="brand-monogram"
-            style={{ background: "rgba(255,255,255,0.16)", color: "#ffffff" }}
+        <div>
+          <img
+            src="/images/logo-mbc.png"
+            alt="Dr. Matheus Borges Coronado"
+            className="auth-brand-logo"
+          />
+          <span
+            className="brand-sub"
+            style={{ color: "rgba(255,255,255,0.72)", marginTop: 10 }}
           >
-            MB
-          </div>
-          <div>
-            <div className="brand-name" style={{ color: "#ffffff" }}>
-              Dr. Matheus Borges
-            </div>
-            <span className="brand-sub" style={{ color: "rgba(255,255,255,0.72)" }}>
-              Portal Clínico & Nutricional
-            </span>
-          </div>
+            Portal Clínico & Nutricional · CRM-SP 274428
+          </span>
         </div>
 
         <div style={{ maxWidth: 420 }}>

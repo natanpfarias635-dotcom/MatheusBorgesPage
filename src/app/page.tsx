@@ -8,12 +8,22 @@ import {
   ClipboardCheck,
   Users,
   Lock,
+  ExternalLink,
 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { getSession, getRoleHomePath } from "@/lib/auth";
 import { formatCurrencyBRL } from "@/lib/week";
+import { getPublicVideoConfig } from "@/lib/site-config";
+import { BrandMark } from "@/components/BrandMark";
+import { PublicVideoPopout } from "@/components/PublicVideoPopout";
 
 export const dynamic = "force-dynamic";
+
+const DOCTOR_NAME = "Dr. Matheus Borges Coronado";
+const DOCTOR_CRM = "CRM-SP 274428";
+const DOCTOR_INSTAGRAM_URL =
+  "https://www.instagram.com/dr.matheuscoronado?bqrl=MWEwaWxiZzl3b2Q0cw%3D%3D";
+const DOCTOR_INSTAGRAM_HANDLE = "@dr.matheuscoronado";
 
 const INTERVAL_LABEL: Record<string, string> = {
   MONTHLY: "/mês · cobrança mensal",
@@ -21,33 +31,58 @@ const INTERVAL_LABEL: Record<string, string> = {
   SEMIANNUAL: "/mês · ciclo semestral",
 };
 
+function InstagramGlyph({ size = 16 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+      <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+    </svg>
+  );
+}
+
 export default async function LandingPage() {
-  const [plans, session] = await Promise.all([
+  const [plans, session, videoConfig] = await Promise.all([
     prisma.plan.findMany({
       where: { isActive: true },
       orderBy: { displayOrder: "asc" },
     }),
     getSession(),
+    getPublicVideoConfig(),
   ]);
 
   const portalHref = session ? getRoleHomePath(session.role) : "/login";
 
   return (
     <div>
+      {/* Vídeo em Pop-out configurável pelo painel Admin */}
+      <PublicVideoPopout config={videoConfig} />
+
       {/* Header */}
       <header className="pub-header">
         <div className="container pub-header-inner">
           <Link href="/" className="brand-lockup">
-            <div className="brand-monogram">MB</div>
+            <BrandMark size={42} />
             <div>
-              <div className="brand-name">Dr. Matheus Borges</div>
-              <span className="brand-sub">Medicina do Emagrecimento</span>
+              <div className="brand-name">{DOCTOR_NAME}</div>
+              <span className="brand-sub">Medicina do Emagrecimento · {DOCTOR_CRM}</span>
             </div>
           </Link>
 
           <nav className="pub-nav" aria-label="Navegação principal">
-            <a href="#metodologia">Metodologia</a>
             <a href="#como-funciona">Como funciona</a>
+            <a href="#metodologia">Metodologia</a>
+            <a href="#sobre-o-medico">O Médico</a>
             <a href="#planos">Planos</a>
             <a href="#duvidas">Dúvidas</a>
           </nav>
@@ -117,15 +152,15 @@ export default async function LandingPage() {
               </div>
             </div>
 
-            <div className="hero-photo-frame">
+            <div className="hero-portrait-frame">
               <img
-                src="/images/hero-consultoria.jpg"
-                alt="Consultório médico minimalista em luz natural da consultoria Dr. Matheus Borges"
+                src="/images/dr-matheus-jaleco.jpg"
+                alt={`${DOCTOR_NAME} — ${DOCTOR_CRM}, médico responsável pela consultoria de emagrecimento`}
               />
               <div className="hero-caption-strip">
-                <span>Acompanhamento individualizado com médico vinculado</span>
+                <span>{DOCTOR_NAME}</span>
                 <span className="mono" style={{ fontWeight: 600, color: "var(--brand)" }}>
-                  CRM-SP 184920
+                  {DOCTOR_CRM}
                 </span>
               </div>
             </div>
@@ -257,47 +292,42 @@ export default async function LandingPage() {
         </section>
 
         {/* Sobre o Médico */}
-        <section className="section-block section-alt">
+        <section id="sobre-o-medico" className="section-block section-alt">
           <div className="container">
-            <div
-              className="card"
-              style={{
-                display: "grid",
-                gridTemplateColumns: "minmax(220px, 280px) 1fr",
-                gap: 36,
-                padding: 32,
-                alignItems: "center",
-              }}
-            >
-              <div
-                style={{
-                  borderRadius: "var(--radius-md)",
-                  overflow: "hidden",
-                  border: "1px solid var(--border-subtle)",
-                }}
-              >
-                <img
-                  src="/images/doctor-matheus.jpg"
-                  alt="Dr. Matheus Borges — Médico Consultor"
-                  style={{ width: "100%", aspectRatio: "1 / 1", objectFit: "cover" }}
-                />
+            <div className="card doctor-editorial-card">
+              <div className="doctor-photo-diptych">
+                <div className="doctor-photo-main">
+                  <img
+                    src="/images/dr-matheus-editorial.jpg"
+                    alt={`${DOCTOR_NAME} — Direção Clínica`}
+                  />
+                  <div className="doctor-photo-seal" aria-hidden="true">
+                    <BrandMark size={30} variant="bare" />
+                  </div>
+                </div>
+                <div className="doctor-photo-secondary">
+                  <img
+                    src="/images/dr-matheus-consultor.jpg"
+                    alt={`${DOCTOR_NAME} com estetoscópio`}
+                  />
+                </div>
               </div>
 
               <div>
                 <p className="section-kicker">Direção Clínica</p>
                 <h2 className="section-title" style={{ marginBottom: 8 }}>
-                  Dr. Matheus Borges
+                  {DOCTOR_NAME}
                 </h2>
                 <p
                   className="mono"
                   style={{
                     fontSize: 13,
                     color: "var(--brand)",
-                    margin: "0 0 16px",
+                    margin: "0 0 18px",
                     fontWeight: 600,
                   }}
                 >
-                  CRM-SP 184920 · Medicina do Emagrecimento & Saúde Metabólica
+                  {DOCTOR_CRM} · Medicina do Emagrecimento & Saúde Metabólica
                 </p>
                 <p style={{ margin: "0 0 18px", color: "var(--ink-secondary)", fontSize: 15 }}>
                   “A tecnologia na medicina só faz sentido quando aproxima o médico da vida real do
@@ -305,7 +335,7 @@ export default async function LandingPage() {
                   dúvida sobre o protocolo e cada pequena vitória da semana tenham olhar médico
                   atento e dados objetivos.”
                 </p>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 22 }}>
                   <span className="badge badge-brand">
                     <Stethoscope size={14} /> Medicina Baseada em Evidências
                   </span>
@@ -316,6 +346,18 @@ export default async function LandingPage() {
                     <Lock size={14} /> Acesso Segmentado por Perfil
                   </span>
                 </div>
+
+                <a
+                  href={DOCTOR_INSTAGRAM_URL}
+                  id="doctor-instagram-link"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-instagram"
+                >
+                  <InstagramGlyph size={16} />
+                  <span>Acompanhe no Instagram {DOCTOR_INSTAGRAM_HANDLE}</span>
+                  <ExternalLink size={14} />
+                </a>
               </div>
             </div>
           </div>
@@ -503,39 +545,47 @@ export default async function LandingPage() {
               display: "flex",
               flexWrap: "wrap",
               justifyContent: "space-between",
-              gap: 28,
+              gap: 32,
               paddingBottom: 28,
               borderBottom: "1px solid rgba(255,255,255,0.14)",
             }}
           >
             <div style={{ maxWidth: 420 }}>
-              <div
-                style={{
-                  fontFamily: "var(--font-serif)",
-                  fontSize: 22,
-                  color: "#ffffff",
-                  marginBottom: 8,
-                }}
-              >
-                Dr. Matheus Borges · Medicina do Emagrecimento
-              </div>
+              <img
+                src="/images/logo-mbc.png"
+                alt={DOCTOR_NAME}
+                className="footer-brand-logo"
+              />
               <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6 }}>
                 Plataforma digital de acompanhamento clínico-nutricional protegida pela LGPD (Lei nº
                 13.709/2018). Este sistema não substitui atendimento de urgência ou emergência.
               </p>
             </div>
 
-            <div style={{ display: "flex", gap: 36, fontSize: 14 }}>
+            <div style={{ display: "flex", gap: 36, fontSize: 14, flexWrap: "wrap" }}>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <strong style={{ color: "#ffffff" }}>Navegação</strong>
-                <a href="#metodologia">Metodologia</a>
                 <a href="#como-funciona">Como funciona</a>
+                <a href="#metodologia">Metodologia</a>
+                <a href="#sobre-o-medico">O Médico</a>
                 <a href="#planos">Planos</a>
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <strong style={{ color: "#ffffff" }}>Acesso</strong>
                 <Link href="/login">Área de Login</Link>
                 <Link href="/recuperar-senha">Recuperar senha</Link>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <strong style={{ color: "#ffffff" }}>Redes Sociais</strong>
+                <a
+                  href={DOCTOR_INSTAGRAM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 7 }}
+                >
+                  <InstagramGlyph size={15} />
+                  <span>{DOCTOR_INSTAGRAM_HANDLE}</span>
+                </a>
               </div>
             </div>
           </div>
@@ -551,8 +601,10 @@ export default async function LandingPage() {
               gap: 10,
             }}
           >
-            <span>© {new Date().getFullYear()} Consultoria Médica Dr. Matheus Borges.</span>
-            <span>Responsável Técnico: Dr. Matheus Borges — CRM-SP 184920</span>
+            <span>© {new Date().getFullYear()} Consultoria Médica {DOCTOR_NAME}.</span>
+            <span>
+              Responsável Técnico: {DOCTOR_NAME} — {DOCTOR_CRM}
+            </span>
           </div>
         </div>
       </footer>

@@ -35,3 +35,10 @@ Acesse `http://localhost:3000`.
 
 1. Copie `.env.example` para `.env` e configure `DATABASE_URL`, `JWT_SECRET`, `RESEND_API_KEY` e `ASAAS_API_KEY` (ou `STRIPE_SECRET_KEY`).
 2. Para usar PostgreSQL 16 (incluso em `docker-compose.yml`), altere `provider = "postgresql"` em `prisma/schema.prisma` e rode `npx prisma db push`.
+
+## Atualizações — Dr. Matheus Borges Coronado (CRM 274428/SP)
+
+- Nova identidade visual (logo MBC), fotos do Dr. Matheus e link do Instagram (@dr.matheuscoronado) na página pública.
+- **Vídeo pop-out** na página inicial (modal central ou player flutuante), configurável em **Admin → Vídeo da Página** (link YouTube/Vimeo/MP4 ou upload de arquivo até 150 MB, título, descrição, botão, autoplay, exibição única por sessão, teste de pré-visualização).
+- **Admin → Médicos**: edição completa do cadastro (nome, e-mail, telefone, status, CRM/UF, especialidade, biografia, e-mail de questionários, nova senha) e exclusão com transferência opcional dos pacientes para outro médico.
+- `Iniciar_Sistema.bat` detecta alterações no schema do banco e sincroniza automaticamente.

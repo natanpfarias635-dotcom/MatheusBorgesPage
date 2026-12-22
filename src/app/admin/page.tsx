@@ -5,26 +5,21 @@ import {
   CreditCard,
   Flag,
   Link2,
-  Mail,
+  Pencil,
   Plus,
-  Save,
   Shield,
   Stethoscope,
-  X,
+  Trash2,
+  Video,
 } from "lucide-react";
+import { AdminVideoTab } from "@/components/admin/AdminVideoTab";
+import { DoctorDeleteModal, DoctorEditModal, type AdminDoctor } from "@/components/admin/DoctorModals";
+import type { PublicVideoConfig } from "@/lib/video";
 import { formatCurrencyBRL, formatDateTimeBR } from "@/lib/week";
 
 interface AdminOverview {
-  doctors: {
-    id: string;
-    fullName: string;
-    email: string;
-    crm: string;
-    specialty: string;
-    notificationEmail: string;
-    notifyOnCheckinEmail: boolean;
-    activePatientsCount: number;
-  }[];
+  doctors: AdminDoctor[];
+  video: PublicVideoConfig | null;
   patients: {
     id: string;
     fullName: string;
@@ -76,7 +71,7 @@ interface AdminOverview {
 
 export default function AdminDashboardPage() {
   const [data, setData] = useState<AdminOverview | null>(null);
-  const [tab, setTab] = useState<"LINKS" | "DOCTORS" | "PLANS" | "MOD" | "AUDIT">("LINKS");
+  const [tab, setTab] = useState<"LINKS" | "DOCTORS" | "VIDEO" | "PLANS" | "MOD" | "AUDIT">("LINKS");
   const [feedback, setFeedback] = useState<string | null>(null);
 
   // Novo médico
@@ -89,10 +84,12 @@ export default function AdminDashboardPage() {
   const [docUf, setDocUf] = useState("SP");
   const [docSpec, setDocSpec] = useState("Medicina do Emagrecimento");
 
-  // Edição rápida de e-mail de recebimento do médico
-  const [editingDoctorId, setEditingDoctorId] = useState<string | null>(null);
-  const [editNotifEmail, setEditNotifEmail] = useState("");
-  const [editNotifyEnabled, setEditNotifyEnabled] = useState(true);
+  const [docPhone, setDocPhone] = useState("");
+  const [docBio, setDocBio] = useState("");
+
+  // Edição completa / exclusão de médicos
+  const [editingDoctor, setEditingDoctor] = useState<AdminDoctor | null>(null);
+  const [deletingDoctor, setDeletingDoctor] = useState<AdminDoctor | null>(null);
 
   async function load() {
     const res = await fetch("/api/admin/overview");
@@ -132,6 +129,8 @@ export default function AdminDashboardPage() {
         crm: docCrm,
         crmUf: docUf,
         specialty: docSpec,
+        phone: docPhone.trim() || undefined,
+        bio: docBio.trim() || undefined,
       }),
     });
     const json = await res.json();
@@ -141,29 +140,12 @@ export default function AdminDashboardPage() {
       setDocNotificationEmail("");
       setDocNotifyOnCheckin(true);
       setDocCrm("");
+      setDocPhone("");
+      setDocBio("");
       setFeedback("Médico consultor cadastrado com e-mail de recebimento configurado!");
       await load();
     } else {
       setFeedback(json.error || "Erro ao cadastrar médico.");
-    }
-  }
-
-  async function handleSaveDoctorEmail(doctorId: string) {
-    const res = await fetch(`/api/admin/doctors/${doctorId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        notificationEmail: editNotifEmail,
-        notifyOnCheckinEmail: editNotifyEnabled,
-      }),
-    });
-    const json = await res.json();
-    if (res.ok) {
-      setEditingDoctorId(null);
-      setFeedback(json.message || "E-mail do médico atualizado.");
-      await load();
-    } else {
-      setFeedback(json.error || "Não foi possível atualizar o e-mail.");
     }
   }
 
@@ -204,7 +186,7 @@ export default function AdminDashboardPage() {
         <div>
           <h1 className="page-title">Painel Administrativo da Clínica</h1>
           <p className="page-subtitle">
-            Gestão de vínculos médico ↔ paciente, corpo clínico, planos, moderação e auditoria LGPD
+            Gestão de vínculos, corpo clínico, vídeo da página pública, planos, moderação e auditoria LGPD
           </p>
         </div>
       </div>
@@ -244,6 +226,13 @@ export default function AdminDashboardPage() {
           onClick={() => setTab("DOCTORS")}
         >
           <Stethoscope size={16} /> Médicos ({data.doctors.length})
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${tab === "VIDEO" ? "active" : ""}`}
+          onClick={() => setTab("VIDEO")}
+        >
+          <Video size={16} /> Vídeo da Página
         </button>
         <button
           type="button"
@@ -331,7 +320,6 @@ export default function AdminDashboardPage() {
               </thead>
               <tbody>
                 {data.doctors.map((d) => {
-                  const isEditing = editingDoctorId === d.id;
                   return (
                     <tr key={d.id}>
                       <td>
@@ -341,73 +329,24 @@ export default function AdminDashboardPage() {
                       <td className="mono">{d.crm}</td>
                       <td>{d.specialty}</td>
                       <td>
-                        {isEditing ? (
-                          <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 230 }}>
-                            <input
-                              type="email"
-                              className="input"
-                              style={{ padding: "6px 10px", fontSize: 13 }}
-                              value={editNotifEmail}
-                              onChange={(e) => setEditNotifEmail(e.target.value)}
-                              placeholder="email@clinica.com.br"
-                            />
-                            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
-                              <input
-                                type="checkbox"
-                                checked={editNotifyEnabled}
-                                onChange={(e) => setEditNotifyEnabled(e.target.checked)}
-                              />
-                              Disparo automático ativo
-                            </label>
-                          </div>
-                        ) : (
-                          <div>
-                            <div className="mono" style={{ fontSize: 12 }}>
-                              {d.notificationEmail}
-                            </div>
-                            <span
-                              className={`badge ${
-                                d.notifyOnCheckinEmail ? "badge-success" : "badge-neutral"
-                              }`}
-                              style={{ fontSize: 10, marginTop: 4 }}
-                            >
-                              {d.notifyOnCheckinEmail ? "Disparo ativo" : "Disparo pausado"}
-                            </span>
-                          </div>
-                        )}
+                        <div className="mono" style={{ fontSize: 12 }}>{d.notificationEmail}</div>
+                        <span
+                          className={`badge ${d.notifyOnCheckinEmail ? "badge-success" : "badge-neutral"}`}
+                          style={{ fontSize: 10, marginTop: 4 }}
+                        >
+                          {d.notifyOnCheckinEmail ? "Disparo ativo" : "Disparo pausado"}
+                        </span>
                       </td>
                       <td className="mono">{d.activePatientsCount}</td>
                       <td style={{ textAlign: "right" }}>
-                        {isEditing ? (
-                          <div style={{ display: "inline-flex", gap: 6 }}>
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              onClick={() => handleSaveDoctorEmail(d.id)}
-                            >
-                              <Save size={14} /> Salvar
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => setEditingDoctorId(null)}
-                            >
-                              <X size={14} />
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => {
-                              setEditingDoctorId(d.id);
-                              setEditNotifEmail(d.notificationEmail);
-                              setEditNotifyEnabled(d.notifyOnCheckinEmail);
-                            }}
-                          >
-                            <Mail size={14} /> Editar e-mail
+                        <div style={{ display: "inline-flex", gap: 6 }}>
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingDoctor(d)}>
+                            <Pencil size={14} /> Editar
                           </button>
-                        )}
+                          <button type="button" className="btn btn-ghost btn-sm" style={{ color: "#b42318" }} onClick={() => setDeletingDoctor(d)}>
+                            <Trash2 size={14} /> Excluir
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -538,6 +477,18 @@ export default function AdminDashboardPage() {
                 />
               </div>
             </div>
+            <div className="grid-2">
+              <div className="field">
+                <label className="label" htmlFor="admin-doc-phone">Telefone</label>
+                <input id="admin-doc-phone" className="input" value={docPhone}
+                  onChange={(e) => setDocPhone(e.target.value)} placeholder="(11) 99999-9999" />
+              </div>
+              <div className="field">
+                <label className="label" htmlFor="admin-doc-bio">Biografia</label>
+                <input id="admin-doc-bio" className="input" value={docBio}
+                  onChange={(e) => setDocBio(e.target.value)} placeholder="Breve apresentação profissional" />
+              </div>
+            </div>
             <div>
               <button type="submit" id="admin-doc-submit-btn" className="btn btn-primary btn-sm">
                 <Plus size={15} /> Cadastrar médico
@@ -545,6 +496,26 @@ export default function AdminDashboardPage() {
             </div>
           </form>
         </div>
+      )}
+
+      {editingDoctor && (
+        <DoctorEditModal
+          doctor={editingDoctor}
+          onClose={() => setEditingDoctor(null)}
+          onDone={async (m) => { setEditingDoctor(null); setFeedback(m); await load(); }}
+        />
+      )}
+      {deletingDoctor && (
+        <DoctorDeleteModal
+          doctor={deletingDoctor}
+          otherDoctors={data.doctors.filter((d) => d.id !== deletingDoctor.id)}
+          onClose={() => setDeletingDoctor(null)}
+          onDone={async (m) => { setDeletingDoctor(null); setFeedback(m); await load(); }}
+        />
+      )}
+
+      {tab === "VIDEO" && (
+        <AdminVideoTab initial={data.video} onSaved={async (m) => { setFeedback(m); await load(); }} />
       )}
 
       {tab === "PLANS" && (

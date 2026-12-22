@@ -1,19 +1,30 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { handleApiError, requireRole } from "@/lib/rbac";
+import { getPublicVideoConfig } from "@/lib/site-config";
 
 export async function GET() {
   try {
     await requireRole(["ADMIN"]);
 
-    const [doctors, patients, plans, reports, auditLogs, recentEmails] =
+    const [doctors, patients, plans, reports, auditLogs, recentEmails, video] =
       await Promise.all([
         prisma.doctorProfile.findMany({
           include: {
-            user: { select: { id: true, fullName: true, email: true, status: true } },
+            user: {
+              select: {
+                id: true,
+                fullName: true,
+                email: true,
+                phone: true,
+                status: true,
+              },
+            },
             _count: {
               select: {
                 patientLinks: { where: { status: "ACTIVE" } },
+                dietPlans: true,
+                nutritionGoals: true,
               },
             },
           },
@@ -71,6 +82,7 @@ export async function GET() {
             sentAt: true,
           },
         }),
+        getPublicVideoConfig(),
       ]);
 
     return NextResponse.json({
@@ -79,11 +91,19 @@ export async function GET() {
         userId: d.userId,
         fullName: d.user.fullName,
         email: d.user.email,
+        phone: d.user.phone,
+        status: d.user.status,
         crm: `${d.crm}-${d.crmUf}`,
+        crmNumber: d.crm,
+        crmUf: d.crmUf,
         specialty: d.specialty,
+        bio: d.bio,
+        avatarUrl: d.avatarUrl,
         notificationEmail: d.notificationEmail,
         notifyOnCheckinEmail: d.notifyOnCheckinEmail,
         activePatientsCount: d._count.patientLinks,
+        dietPlansCount: d._count.dietPlans,
+        nutritionGoalsCount: d._count.nutritionGoals,
       })),
       patients: patients.map((p) => ({
         id: p.id,
@@ -104,6 +124,7 @@ export async function GET() {
       reports,
       auditLogs,
       recentEmails,
+      video,
     });
   } catch (error) {
     return handleApiError(error);
