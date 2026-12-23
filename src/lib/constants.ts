@@ -114,10 +114,11 @@ export const FOOD_CATEGORIES = [
 ] as const;
 
 export const COMMUNITY_CATEGORIES = [
-  { key: "CONQUISTA", label: "Conquista" },
-  { key: "TREINO", label: "Treino" },
-  { key: "RECEITA", label: "Refeição / Receita" },
-  { key: "MOTIVACAO", label: "Motivação" },
+  { key: "CONQUISTA", label: "Conquista", teamOnly: false },
+  { key: "TREINO", label: "Treino", teamOnly: false },
+  { key: "RECEITA", label: "Refeição / Receita", teamOnly: false },
+  { key: "MOTIVACAO", label: "Motivação", teamOnly: false },
+  { key: "ORIENTACAO", label: "Orientação da Equipe", teamOnly: true },
 ] as const;
 
 export const REACTION_TYPES = [

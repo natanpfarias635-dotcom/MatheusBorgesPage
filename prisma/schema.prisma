@@ -30,6 +30,7 @@ model User {
   auditLogs          AuditLog[]
   passwordResets     PasswordResetToken[]
   customFoods        Food[]               @relation("CreatedFoods")
+  communityPosts     CommunityPost[]      @relation("CommunityPostAuthorUser")
   communityComments  CommunityComment[]
   communityReactions CommunityReaction[]
   reportsSubmitted   CommunityReport[]    @relation("ReportsSubmitted")
@@ -465,20 +466,23 @@ model WaterLog {
 
 model CommunityPost {
   id              String   @id @default(cuid())
-  authorPatientId String
+  authorPatientId String?
+  authorUserId    String?
   content         String
   imageUrl        String?
-  category        String   @default("CONQUISTA") // CONQUISTA | TREINO | RECEITA | MOTIVACAO
+  category        String   @default("CONQUISTA") // CONQUISTA | TREINO | RECEITA | MOTIVACAO | ORIENTACAO
   status          String   @default("PUBLISHED") // PUBLISHED | HIDDEN_BY_MOD | DELETED
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  author    PatientProfile      @relation(fields: [authorPatientId], references: [id], onDelete: Cascade)
-  comments  CommunityComment[]
-  reactions CommunityReaction[]
-  reports   CommunityReport[]
+  author     PatientProfile?     @relation(fields: [authorPatientId], references: [id], onDelete: Cascade)
+  authorUser User?               @relation("CommunityPostAuthorUser", fields: [authorUserId], references: [id], onDelete: Cascade)
+  comments   CommunityComment[]
+  reactions  CommunityReaction[]
+  reports    CommunityReport[]
 
   @@index([status, createdAt])
+  @@index([authorUserId])
 }
 
 model CommunityComment {

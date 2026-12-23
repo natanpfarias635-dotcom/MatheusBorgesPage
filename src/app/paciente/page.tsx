@@ -405,23 +405,40 @@ export default function PatientDashboardPage() {
             {data.notifications.length > 0 && (
               <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: 14 }}>
                 <div style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", color: "var(--ink-muted)", marginBottom: 10 }}>
-                  Atualizações recentes do seu médico
+                  Atualizações recentes
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  {data.notifications.slice(0, 3).map((n) => (
-                    <div
-                      key={n.id}
-                      style={{
-                        padding: "10px 12px",
-                        background: "var(--bg-subtle)",
-                        borderRadius: "var(--radius-sm)",
-                        fontSize: 13,
-                      }}
-                    >
-                      <strong style={{ display: "block", marginBottom: 2 }}>{n.title}</strong>
-                      <span style={{ color: "var(--ink-secondary)" }}>{n.body}</span>
-                    </div>
-                  ))}
+                  {data.notifications.slice(0, 3).map((n) =>
+                    n.actionUrl ? (
+                      <Link
+                        key={n.id}
+                        href={n.actionUrl}
+                        style={{
+                          display: "block",
+                          padding: "10px 12px",
+                          background: "var(--bg-subtle)",
+                          borderRadius: "var(--radius-sm)",
+                          fontSize: 13,
+                        }}
+                      >
+                        <strong style={{ display: "block", marginBottom: 2 }}>{n.title}</strong>
+                        <span style={{ color: "var(--ink-secondary)" }}>{n.body}</span>
+                      </Link>
+                    ) : (
+                      <div
+                        key={n.id}
+                        style={{
+                          padding: "10px 12px",
+                          background: "var(--bg-subtle)",
+                          borderRadius: "var(--radius-sm)",
+                          fontSize: 13,
+                        }}
+                      >
+                        <strong style={{ display: "block", marginBottom: 2 }}>{n.title}</strong>
+                        <span style={{ color: "var(--ink-secondary)" }}>{n.body}</span>
+                      </div>
+                    )
+                  )}
                 </div>
               </div>
             )}

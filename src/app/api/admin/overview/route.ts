@@ -57,6 +57,7 @@ export async function GET() {
                 content: true,
                 status: true,
                 author: { select: { id: true, communityDisplayName: true } },
+                authorUser: { select: { id: true, fullName: true, role: true } },
               },
             },
             reporter: { select: { fullName: true, role: true } },

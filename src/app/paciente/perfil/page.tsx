@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Download, Save, ShieldCheck, CreditCard } from "lucide-react";
 import { formatCurrencyBRL, formatDateBR, formatDateTimeBR } from "@/lib/week";
+import { CONSENT_TYPE_LABELS } from "@/lib/community-responsibility";
 
 interface ProfileResponse {
   profile: {
@@ -240,7 +241,7 @@ export default function PatientProfilePage() {
               }}
             >
               <strong>
-                {c.consentType} (v{c.version})
+                {CONSENT_TYPE_LABELS[c.consentType] || c.consentType} (v{c.version})
               </strong>
               <span className="hint">Aceito em {formatDateTimeBR(c.acceptedAt)}</span>
             </div>

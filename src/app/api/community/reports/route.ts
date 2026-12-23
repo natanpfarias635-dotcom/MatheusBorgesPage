@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { handleApiError, requireRole } from "@/lib/rbac";
+import { requireCommunityResponsibilityConsent } from "@/lib/community-responsibility.server";
 
 const reportSchema = z.object({
   targetType: z.enum(["POST", "COMMENT"]).default("POST"),
@@ -13,6 +14,7 @@ const reportSchema = z.object({
 export async function POST(request: Request) {
   try {
     const session = await requireRole(["PATIENT", "DOCTOR", "ADMIN"]);
+    await requireCommunityResponsibilityConsent(session.userId);
     const body = await request.json();
     const data = reportSchema.parse(body);
 

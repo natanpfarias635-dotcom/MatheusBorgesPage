@@ -64,7 +64,7 @@ export function PortalShell({
           },
           {
             href: "/paciente/comunidade",
-            label: "Comunidade",
+            label: "Feed da Comunidade",
             icon: <MessageSquareHeart size={18} />,
           },
           {
@@ -79,6 +79,11 @@ export function PortalShell({
             href: "/medico",
             label: "Meus Pacientes",
             icon: <Users size={18} />,
+          },
+          {
+            href: "/medico/comunidade",
+            label: "Feed da Comunidade",
+            icon: <MessageSquareHeart size={18} />,
           },
           {
             href: "/medico/notificacoes",
@@ -102,6 +107,11 @@ export function PortalShell({
             href: "/admin",
             label: "Painel Administrativo",
             icon: <Shield size={18} />,
+          },
+          {
+            href: "/admin/comunidade",
+            label: "Feed da Comunidade",
+            icon: <MessageSquareHeart size={18} />,
           },
         ];
 

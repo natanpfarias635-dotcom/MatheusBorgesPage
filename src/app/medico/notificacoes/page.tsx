@@ -177,7 +177,7 @@ export default function DoctorNotificationsPage() {
                       className="btn btn-primary btn-sm"
                       onClick={() => !n.readAt && markRead(n.id)}
                     >
-                      Abrir paciente
+                      {n.actionUrl.includes("/comunidade") ? "Abrir feed" : "Abrir paciente"}
                     </Link>
                   )}
                 </div>

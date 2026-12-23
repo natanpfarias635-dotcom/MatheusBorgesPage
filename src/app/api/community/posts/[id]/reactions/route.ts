@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { handleApiError, HttpError, requireRole } from "@/lib/rbac";
+import { requireCommunityResponsibilityConsent } from "@/lib/community-responsibility.server";
 
 const reactionSchema = z.object({
   reactionType: z.enum(["CLAP", "STRONG", "FIRE", "HEART"]),
@@ -13,6 +14,7 @@ export async function POST(
 ) {
   try {
     const session = await requireRole(["PATIENT", "DOCTOR", "ADMIN"]);
+    await requireCommunityResponsibilityConsent(session.userId);
     const { id: postId } = await context.params;
     const body = await request.json();
     const { reactionType } = reactionSchema.parse(body);

@@ -8,6 +8,7 @@ import {
   Bell,
   CheckCircle2,
   Mail,
+  MessageSquareHeart,
   Search,
   ShieldCheck,
 } from "lucide-react";
@@ -118,6 +119,10 @@ export default function DoctorDashboardPage() {
         </div>
 
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <Link href="/medico/comunidade" className="btn btn-secondary">
+            <MessageSquareHeart size={16} />
+            Feed da Comunidade
+          </Link>
           <Link href="/medico/notificacoes" className="btn btn-secondary">
             <Bell size={16} />
             Notificações

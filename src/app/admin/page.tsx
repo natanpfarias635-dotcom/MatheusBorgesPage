@@ -5,6 +5,7 @@ import {
   CreditCard,
   Flag,
   Link2,
+  MessageSquareHeart,
   Pencil,
   Plus,
   Shield,
@@ -12,6 +13,7 @@ import {
   Trash2,
   Video,
 } from "lucide-react";
+import { CommunityFeed } from "@/components/CommunityFeed";
 import { AdminVideoTab } from "@/components/admin/AdminVideoTab";
 import { DoctorDeleteModal, DoctorEditModal, type AdminDoctor } from "@/components/admin/DoctorModals";
 import type { PublicVideoConfig } from "@/lib/video";
@@ -49,7 +51,8 @@ interface AdminOverview {
       id: string;
       content: string;
       status: string;
-      author: { communityDisplayName: string };
+      author: { communityDisplayName: string } | null;
+      authorUser: { fullName: string; role: string } | null;
     } | null;
     reporter: { fullName: string };
   }[];
@@ -71,7 +74,9 @@ interface AdminOverview {
 
 export default function AdminDashboardPage() {
   const [data, setData] = useState<AdminOverview | null>(null);
-  const [tab, setTab] = useState<"LINKS" | "DOCTORS" | "VIDEO" | "PLANS" | "MOD" | "AUDIT">("LINKS");
+  const [tab, setTab] = useState<
+    "LINKS" | "DOCTORS" | "VIDEO" | "PLANS" | "FEED" | "MOD" | "AUDIT"
+  >("LINKS");
   const [feedback, setFeedback] = useState<string | null>(null);
 
   // Novo médico
@@ -240,6 +245,13 @@ export default function AdminDashboardPage() {
           onClick={() => setTab("PLANS")}
         >
           <CreditCard size={16} /> Planos ({data.plans.length})
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${tab === "FEED" ? "active" : ""}`}
+          onClick={() => setTab("FEED")}
+        >
+          <MessageSquareHeart size={16} /> Feed da Comunidade
         </button>
         <button
           type="button"
@@ -560,6 +572,8 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
+      {tab === "FEED" && <CommunityFeed role="ADMIN" embedded />}
+
       {tab === "MOD" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           {data.reports.length === 0 ? (
@@ -575,7 +589,13 @@ export default function AdminDashboardPage() {
                 </div>
                 {r.post && (
                   <div className="card-subtle" style={{ padding: 12, fontSize: 13 }}>
-                    <strong>{r.post.author.communityDisplayName}:</strong> {r.post.content}
+                    <strong>
+                      {r.post.author?.communityDisplayName ||
+                        r.post.authorUser?.fullName ||
+                        "Equipe"}
+                      :
+                    </strong>{" "}
+                    {r.post.content}
                   </div>
                 )}
                 <span className="hint">

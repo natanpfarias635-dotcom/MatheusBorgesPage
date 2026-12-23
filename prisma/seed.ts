@@ -958,9 +958,20 @@ async function main() {
   });
 
   // 11. Feed da Comunidade
+  await prisma.communityPost.create({
+    data: {
+      authorUserId: doctorMatheusUser.id,
+      category: "ORIENTACAO",
+      content:
+        "Bem-vindos ao nosso Feed da Comunidade! Compartilhem suas conquistas diárias de treino, proteína e hidratação. Nossa equipe médica acompanha e interage por aqui para apoiar a constância de vocês durante todo o protocolo.",
+      createdAt: daysAgo(4),
+    },
+  });
+
   const post1 = await prisma.communityPost.create({
     data: {
       authorPatientId: mariana.id,
+      authorUserId: marianaUser.id,
       category: "CONQUISTA",
       content:
         "Completei minha 4ª semana batendo a meta de proteína todos os dias! Antes eu nem olhava o quanto comia de proteína no café da manhã e hoje sinto muito mais disposição nos treinos de musculação.",
@@ -972,6 +983,7 @@ async function main() {
   const post2 = await prisma.communityPost.create({
     data: {
       authorPatientId: rafael.id,
+      authorUserId: rafaelUser.id,
       category: "TREINO",
       content:
         "Mesmo com a rotina corrida no escritório, consegui fechar 3 treinos de força essa semana e manter a garrafinha de água sempre do lado do computador. Um passo de cada vez!",
@@ -982,6 +994,7 @@ async function main() {
   const post3 = await prisma.communityPost.create({
     data: {
       authorPatientId: juliana.id,
+      authorUserId: julianaUser.id,
       category: "MOTIVACAO",
       content:
         "Dica que mudou minha constância: deixar o almoço planejado e usar o botão de seguir a dieta programada no diário. Tira todo o peso mental da decisão no meio do dia.",
