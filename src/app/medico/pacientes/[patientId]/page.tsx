@@ -42,6 +42,8 @@ interface FoodSearchItem {
   id: string;
   name: string;
   category: string;
+  source?: string;
+  baseUnit?: string;
   kcalPer100g: number;
   proteinGPer100g: number;
   carbsGPer100g: number;
@@ -1201,11 +1203,19 @@ export default function DoctorPatientDetailPage() {
                     cursor: "pointer",
                     display: "flex",
                     justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 10,
                   }}
                 >
-                  <span style={{ fontWeight: 600, fontSize: 13 }}>{f.name}</span>
-                  <span className="mono" style={{ fontSize: 12 }}>
-                    {f.kcalPer100g} kcal/100g
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>{f.name}</div>
+                    <div style={{ fontSize: 11, color: "var(--ink-muted)" }}>
+                      {f.category}
+                      {f.source ? ` · ${f.source}` : ""}
+                    </div>
+                  </div>
+                  <span className="mono" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+                    {f.kcalPer100g} kcal/100{f.baseUnit || "g"}
                   </span>
                 </button>
               ))}

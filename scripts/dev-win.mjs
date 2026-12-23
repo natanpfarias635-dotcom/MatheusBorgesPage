@@ -111,6 +111,9 @@ if (!fs.existsSync(devDbPath) || schemaChanged) {
     fs.mkdirSync(path.dirname(schemaHashFile), { recursive: true });
     fs.writeFileSync(schemaHashFile, currentSchemaHash, "utf8");
   }
+} else {
+  // Sincroniza catalogo ampliado TACO + TBCA se ainda nao estiver completo (idempotente)
+  runNodeScript(path.join("node_modules", "tsx", "dist", "cli.mjs"), ["prisma/sync-foods.ts"]);
 }
 
 // 5. Inicia servidor Next.js usando WASM + Webpack

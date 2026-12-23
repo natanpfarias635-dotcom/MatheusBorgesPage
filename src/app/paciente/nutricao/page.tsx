@@ -9,7 +9,9 @@ import {
   Clock,
   Copy,
   CopyCheck,
+  Download,
   Droplets,
+  Globe,
   Plus,
   Search,
   SkipForward,
@@ -163,15 +165,40 @@ export default function PatientNutritionPage() {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Modal Adicionar Alimento / Criar Alimento Personalizado
+  // Modal Adicionar Alimento / Buscar Marcas Online / Criar Alimento Personalizado
   const [activeMealModal, setActiveMealModal] = useState<string | null>(null);
-  const [modalMode, setModalMode] = useState<"SEARCH" | "CUSTOM">("SEARCH");
+  const [modalMode, setModalMode] = useState<"SEARCH" | "EXTERNAL" | "CUSTOM">("SEARCH");
   const [foodQuery, setFoodQuery] = useState("");
   const [foodCategory, setFoodCategory] = useState("ALL");
+  const [foodSource, setFoodSource] = useState("ALL");
   const [foods, setFoods] = useState<FoodItem[]>([]);
+  const [foodsTotal, setFoodsTotal] = useState<number>(0);
   const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
   const [selectedPortionId, setSelectedPortionId] = useState<string>("");
   const [quantity, setQuantity] = useState<string>("1");
+
+  // Busca online Open Food Facts Brasil
+  const [externalQuery, setExternalQuery] = useState("");
+  const [externalLoading, setExternalLoading] = useState(false);
+  const [externalWarning, setExternalWarning] = useState<string | null>(null);
+  const [externalFoods, setExternalFoods] = useState<
+    {
+      sourceCode: string;
+      barcode: string;
+      name: string;
+      brand: string | null;
+      category: string;
+      source: "OPEN_FOOD_FACTS";
+      kcalPer100g: number;
+      proteinGPer100g: number;
+      carbsGPer100g: number;
+      fatGPer100g: number;
+      fiberGPer100g: number;
+      sodiumMgPer100g: number;
+      baseUnit: "g" | "ml";
+      portions: { label: string; gramsEquivalent: number; isDefault?: boolean }[];
+    }[]
+  >([]);
 
   // Novo alimento personalizado
   const [customName, setCustomName] = useState("");
@@ -200,22 +227,88 @@ export default function PatientNutritionPage() {
     loadDay(selectedDate);
   }, [selectedDate, loadDay]);
 
-  const searchFoods = useCallback(async (q: string, cat: string) => {
+  const searchFoods = useCallback(async (q: string, cat: string, src: string) => {
     const params = new URLSearchParams();
     if (q.trim()) params.set("q", q.trim());
     if (cat !== "ALL") params.set("category", cat);
+    if (src !== "ALL") params.set("source", src);
     const res = await fetch(`/api/foods?${params.toString()}`);
     const json = await res.json();
-    if (res.ok) setFoods(json.foods || []);
+    if (res.ok) {
+      setFoods(json.foods || []);
+      setFoodsTotal(typeof json.total === "number" ? json.total : (json.foods || []).length);
+    }
   }, []);
 
   useEffect(() => {
-    if (!activeMealModal) return;
+    if (!activeMealModal || modalMode !== "SEARCH") return;
     const t = setTimeout(() => {
-      searchFoods(foodQuery, foodCategory);
+      searchFoods(foodQuery, foodCategory, foodSource);
     }, 180);
     return () => clearTimeout(t);
-  }, [activeMealModal, foodQuery, foodCategory, searchFoods]);
+  }, [activeMealModal, modalMode, foodQuery, foodCategory, foodSource, searchFoods]);
+
+  async function handleSearchExternal(e: React.FormEvent) {
+    e.preventDefault();
+    if (externalQuery.trim().length < 2) return;
+    setExternalLoading(true);
+    setExternalWarning(null);
+    try {
+      const res = await fetch(
+        `/api/foods/external?q=${encodeURIComponent(externalQuery.trim())}`
+      );
+      const json = await res.json();
+      if (res.ok) {
+        setExternalFoods(json.foods || []);
+        if (json.warning) setExternalWarning(json.warning);
+      } else {
+        setExternalWarning(json.error || "Não foi possível consultar marcas online.");
+      }
+    } finally {
+      setExternalLoading(false);
+    }
+  }
+
+  async function handleImportExternalFood(
+    ext: (typeof externalFoods)[number]
+  ) {
+    setBusyAction(`import-${ext.sourceCode}`);
+    try {
+      const res = await fetch("/api/foods", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: ext.name,
+          brand: ext.brand,
+          category: ext.category,
+          source: "OPEN_FOOD_FACTS",
+          sourceCode: ext.sourceCode,
+          kcalPer100g: ext.kcalPer100g,
+          proteinGPer100g: ext.proteinGPer100g,
+          carbsGPer100g: ext.carbsGPer100g,
+          fatGPer100g: ext.fatGPer100g,
+          fiberGPer100g: ext.fiberGPer100g,
+          sodiumMgPer100g: ext.sodiumMgPer100g,
+          baseUnit: ext.baseUnit,
+          portions: ext.portions,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.food) {
+        setSelectedFood(json.food);
+        const def =
+          json.food.portions.find((p: FoodPortion) => p.isDefault) ||
+          json.food.portions[0];
+        setSelectedPortionId(def?.id || "");
+        setQuantity("1");
+        setModalMode("SEARCH");
+        setFoodQuery(ext.name.slice(0, 30));
+        setFeedback(`Produto "${ext.name}" importado e selecionado!`);
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  }
 
   function openAddModal(mealType: string) {
     setActiveMealModal(mealType);
@@ -223,6 +316,10 @@ export default function PatientNutritionPage() {
     setSelectedFood(null);
     setFoodQuery("");
     setFoodCategory("ALL");
+    setFoodSource("ALL");
+    setExternalQuery("");
+    setExternalFoods([]);
+    setExternalWarning(null);
     setQuantity("1");
   }
 
@@ -290,7 +387,7 @@ export default function PatientNutritionPage() {
         setCustomC("");
         setCustomF("");
         setFeedback("Alimento personalizado salvo e selecionado!");
-        searchFoods("", "ALL");
+        searchFoods("", "ALL", "ALL");
       }
     } finally {
       setBusyAction(null);
@@ -1092,24 +1189,31 @@ export default function PatientNutritionPage() {
                 className={`tab-btn ${modalMode === "SEARCH" ? "active" : ""}`}
                 onClick={() => setModalMode("SEARCH")}
               >
-                <Search size={15} /> Buscar no banco nutricional
+                <Search size={15} /> Banco TACO / TBCA
+              </button>
+              <button
+                type="button"
+                className={`tab-btn ${modalMode === "EXTERNAL" ? "active" : ""}`}
+                onClick={() => setModalMode("EXTERNAL")}
+              >
+                <Globe size={15} /> Marcas &amp; Rótulos (Online)
               </button>
               <button
                 type="button"
                 className={`tab-btn ${modalMode === "CUSTOM" ? "active" : ""}`}
                 onClick={() => setModalMode("CUSTOM")}
               >
-                <Plus size={15} /> Novo alimento personalizado
+                <Plus size={15} /> Personalizado
               </button>
             </div>
 
             {modalMode === "SEARCH" ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                <div className="grid-2" style={{ gap: 10 }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 0.85fr", gap: 8 }}>
                   <input
                     id="food-search-input"
                     className="input"
-                    placeholder="Buscar: frango, ovo, arroz, banana, whey..."
+                    placeholder="Buscar: frango grelhado, arroz, banana, whey..."
                     value={foodQuery}
                     onChange={(e) => setFoodQuery(e.target.value)}
                     autoFocus
@@ -1126,6 +1230,27 @@ export default function PatientNutritionPage() {
                       </option>
                     ))}
                   </select>
+                  <select
+                    className="select"
+                    value={foodSource}
+                    onChange={(e) => setFoodSource(e.target.value)}
+                  >
+                    <option value="ALL">Todas as fontes</option>
+                    <option value="TACO">TACO (UNICAMP)</option>
+                    <option value="TBCA">TBCA (USP)</option>
+                    <option value="OPEN_FOOD_FACTS">Open Food Facts</option>
+                    <option value="PATIENT_CUSTOM">Meus alimentos</option>
+                  </select>
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, color: "var(--ink-muted)" }}>
+                  <span>
+                    Mostrando <strong>{foods.length}</strong> de{" "}
+                    <strong>{foodsTotal.toLocaleString("pt-BR")}</strong> alimentos
+                  </span>
+                  {foodsTotal > foods.length && (
+                    <span>Digite mais palavras para refinar a busca</span>
+                  )}
                 </div>
 
                 {/* Lista de resultados */}
@@ -1139,7 +1264,9 @@ export default function PatientNutritionPage() {
                 >
                   {foods.length === 0 ? (
                     <div style={{ padding: 16, fontSize: 13, color: "var(--ink-muted)" }}>
-                      Nenhum alimento encontrado. Use a aba &ldquo;Novo alimento personalizado&rdquo; para cadastrar.
+                      Nenhum alimento encontrado na base local. Experimente a aba{" "}
+                      <strong>&ldquo;Marcas &amp; Rótulos (Online)&rdquo;</strong> ou cadastre em{" "}
+                      <strong>&ldquo;Personalizado&rdquo;</strong>.
                     </div>
                   ) : (
                     foods.map((f) => {
@@ -1174,7 +1301,7 @@ export default function PatientNutritionPage() {
                               {f.category} · {f.source}
                             </div>
                           </div>
-                          <span className="mono" style={{ fontSize: 12, color: "var(--brand)" }}>
+                          <span className="mono" style={{ fontSize: 12, color: "var(--brand)", whiteSpace: "nowrap" }}>
                             {f.kcalPer100g} kcal/100{f.baseUnit}
                           </span>
                         </button>
@@ -1256,6 +1383,90 @@ export default function PatientNutritionPage() {
                     </button>
                   </form>
                 )}
+              </div>
+            ) : modalMode === "EXTERNAL" ? (
+              /* Busca online no Open Food Facts Brasil */
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <form onSubmit={handleSearchExternal} style={{ display: "flex", gap: 8 }}>
+                  <input
+                    className="input"
+                    placeholder="Nome da marca/produto (ex.: YoPRO, Pão Pullman) ou código de barras..."
+                    value={externalQuery}
+                    onChange={(e) => setExternalQuery(e.target.value)}
+                    autoFocus
+                  />
+                  <button
+                    type="submit"
+                    className="btn btn-primary btn-sm"
+                    disabled={externalLoading || externalQuery.trim().length < 2}
+                    style={{ whiteSpace: "nowrap" }}
+                  >
+                    <Search size={15} /> {externalLoading ? "Buscando..." : "Buscar"}
+                  </button>
+                </form>
+
+                <p className="hint" style={{ margin: 0 }}>
+                  Consulta a base colaborativa <strong>Open Food Facts Brasil</strong>. Ao importar um produto, ele fica salvo no banco com a porção do rótulo para uso imediato.
+                </p>
+
+                {externalWarning && (
+                  <div className="alert alert-warning" style={{ fontSize: 13 }}>
+                    {externalWarning}
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    maxHeight: 290,
+                    overflowY: "auto",
+                    border: "1px solid var(--border-subtle)",
+                    borderRadius: "var(--radius-sm)",
+                  }}
+                >
+                  {externalLoading ? (
+                    <div style={{ padding: 18, fontSize: 13, color: "var(--ink-muted)" }}>
+                      Consultando Open Food Facts Brasil...
+                    </div>
+                  ) : externalFoods.length === 0 ? (
+                    <div style={{ padding: 18, fontSize: 13, color: "var(--ink-muted)" }}>
+                      Digite o nome de um produto industrializado ou código de barras (EAN) e clique em <strong>Buscar</strong>.
+                    </div>
+                  ) : (
+                    externalFoods.map((ext) => (
+                      <div
+                        key={ext.sourceCode}
+                        style={{
+                          padding: "10px 12px",
+                          borderBottom: "1px solid var(--border-subtle)",
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 10,
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: 13 }}>{ext.name}</div>
+                          <div className="mono" style={{ fontSize: 11, color: "var(--ink-muted)" }}>
+                            {ext.kcalPer100g} kcal/100{ext.baseUnit} · P {ext.proteinGPer100g}g · C{" "}
+                            {ext.carbsGPer100g}g · G {ext.fatGPer100g}g · EAN {ext.barcode}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-soft btn-sm"
+                          style={{ whiteSpace: "nowrap" }}
+                          disabled={busyAction === `import-${ext.sourceCode}`}
+                          onClick={() => handleImportExternalFood(ext)}
+                        >
+                          <Download size={14} />{" "}
+                          {busyAction === `import-${ext.sourceCode}`
+                            ? "Importando..."
+                            : "Importar e usar"}
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
             ) : (
               /* Cadastro de Alimento Personalizado */

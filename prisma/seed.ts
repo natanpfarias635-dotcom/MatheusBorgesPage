@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { TACO_FOODS, normalizeSearchText } from "./taco-foods";
+import { syncExpandedFoodCatalog } from "./sync-foods";
 
 const prisma = new PrismaClient();
 
@@ -49,7 +50,8 @@ async function main() {
       }
     }
 
-    console.log("Banco já populado. Configurações sincronizadas.");
+    await syncExpandedFoodCatalog(prisma);
+    console.log("Banco já populado. Configurações e catálogo nutricional sincronizados.");
     return;
   }
 
@@ -396,6 +398,9 @@ async function main() {
       portions: created.portions,
     });
   }
+
+  // Sincroniza catálogo completo TACO + TBCA (~6.197 alimentos)
+  await syncExpandedFoodCatalog(prisma);
 
   // 6. Metas Nutricionais
   await prisma.nutritionGoal.createMany({
@@ -1038,7 +1043,8 @@ async function main() {
     create: { id: "default" },
   });
 
-  console.log("Seed concluído com sucesso! Total de alimentos TACO/TBCA:", TACO_FOODS.length);
+  const totalFoods = await prisma.food.count({ where: { isGlobal: true } });
+  console.log("Seed concluído com sucesso! Total de alimentos TACO/TBCA:", totalFoods);
 }
 
 main()
